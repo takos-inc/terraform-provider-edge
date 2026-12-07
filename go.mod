@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-go v0.31.0
-	github.com/takos-inc/takoform-provider-sdk-go v0.1.0
+	github.com/takos-inc/takoform-provider-sdk-go v1.0.0
 	golang.org/x/net v0.48.0
 )
 
