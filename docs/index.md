@@ -53,6 +53,53 @@ resource "edge_kv_namespace" "cache" {
   name = "api-cache"
 }
 
+resource "edge_worker_bundle" "v1" {
+  name = "api-bundle-v1"
+
+  spec = {
+    # Takoserver requires a direct HTTP 200 strict JSON manifest (zero redirects,
+    # identity encoding; not a .tgz tarball), with sha256 matching the manifest bytes.
+    artifact = {
+      url    = "https://artifacts.example.com/api-v1/worker-manifest.json"
+      sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  }
+}
+
+resource "edge_worker_version" "v1" {
+  name = "api-v1"
+
+  spec = {
+    worker   = { resource_uid = edge_module_worker.api.id }
+    bundle   = { resource_uid = edge_worker_bundle.v1.id }
+    handlers = ["fetch"]
+    kv_bindings = [
+      {
+        name     = "CACHE"
+        resource = { resource_uid = edge_kv_namespace.cache.id }
+      }
+    ]
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "edge_worker_deployment" "live" {
+  name = "api-live"
+
+  spec = {
+    worker = { resource_uid = edge_module_worker.api.id }
+    versions = [
+      {
+        worker_version = { resource_uid = edge_worker_version.v1.id }
+        weight         = 10000
+      }
+    ]
+  }
+}
+
 resource "edge_worker_endpoint" "api" {
   name = "api-endpoint"
 
@@ -61,6 +108,10 @@ resource "edge_worker_endpoint" "api" {
       resource_uid = edge_module_worker.api.id
     }
   }
+
+  # Ensure an active WorkerDeployment exists before creating the endpoint,
+  # and destroy the endpoint before destroying the deployment.
+  depends_on = [edge_worker_deployment.live]
 }
 
 output "api_url" {
@@ -68,11 +119,15 @@ output "api_url" {
 }
 ```
 
-Initialize, plan, and apply with OpenTofu or Terraform:
+Initialize, plan, and apply with OpenTofu or Terraform (Takoserver at
+`https://api.takoserver.com` meters Edge Forms against an organization
+Allowance, including the `$1.50/month` free personal org credit, so export
+`TAKOFORM_ALLOWANCE_ID` alongside `TAKOFORM_ENDPOINT` and `TAKOFORM_TOKEN`):
 
 ```sh
-export TAKOFORM_ENDPOINT="https://host.example"
+export TAKOFORM_ENDPOINT="https://api.takoserver.com"
 export TAKOFORM_TOKEN="<bearer-token>"
+export TAKOFORM_ALLOWANCE_ID="<allowance-id>"
 
 tofu init
 tofu plan
@@ -128,6 +183,8 @@ provider "edge" {
   `TAKOFORM_TOKEN`.
 - `settlement_allowance_id` (String) Default Settlement Allowance ID used for
   paid (`metered` or `included`) Offerings when a resource omits `allowance_id`.
+  Required on metered Hosts such as Takoserver (`https://api.takoserver.com`),
+  including when staying within the `$1.50/month` free personal org credit.
   Never injected for `free` Offerings. May also be set via
   `TAKOFORM_ALLOWANCE_ID`.
 - `allow_insecure_loopback` (Boolean) When `true`, allows plain `http://` only

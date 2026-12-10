@@ -24,7 +24,7 @@ terraform {
 }
 
 # Reads TAKOFORM_ENDPOINT, TAKOFORM_TOKEN (or TAKOFORM_TOKEN_FILE),
-# and optional TAKOFORM_ALLOWANCE_ID from the environment.
+# and TAKOFORM_ALLOWANCE_ID (required for metered Offerings such as Takoserver) from the environment.
 provider "edge" {}
 
 variable "api_secret" {
@@ -45,8 +45,10 @@ resource "edge_worker_bundle" "v1" {
   name = "api-bundle-v1"
 
   spec = {
+    # Takoserver requires a direct HTTP 200 strict JSON manifest (zero redirects,
+    # identity encoding; not a .tgz tarball), with sha256 matching the manifest bytes.
     artifact = {
-      url    = "https://artifacts.example.com/api-v1.tgz"
+      url    = "https://artifacts.example.com/api-v1/worker-manifest.json"
       sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }
   }
@@ -103,6 +105,10 @@ resource "edge_worker_endpoint" "api" {
   spec = {
     worker = { resource_uid = edge_module_worker.api.id }
   }
+
+  # Ensure an active WorkerDeployment exists before creating the endpoint,
+  # and destroy the endpoint before destroying the deployment.
+  depends_on = [edge_worker_deployment.live]
 }
 
 output "api_url" {
@@ -110,9 +116,15 @@ output "api_url" {
 }
 ```
 
+> **Note for Takoserver (`https://api.takoserver.com`):**
+> - **Allowance required:** Takoserver meters Edge Forms against an organization Settlement Allowance, including the `$1.50/month` free personal org credit. Create or look up an Allowance in Takoserver and export `TAKOFORM_ALLOWANCE_ID` before running `tofu apply`.
+> - **Direct HTTP 200 JSON manifests:** `edge_worker_bundle`, `edge_sqlite_migration_set`, and `edge_static_asset_bundle` URLs must point to direct HTTP 200 strict JSON manifests (`worker-manifest.json`, `schema-manifest.json`, `assets-manifest.json`) with zero 3xx redirects and `identity` encoding (not `.tgz` tarballs).
+
 ```sh
 export TAKOFORM_ENDPOINT="https://api.takoserver.com"
 export TAKOFORM_TOKEN="<bearer-token>"
+export TAKOFORM_ALLOWANCE_ID="<allowance-id>"
+export TF_VAR_api_secret="<secret-value>"
 
 tofu init
 tofu plan
@@ -129,7 +141,7 @@ All Takoform SDK-based providers (`takos-inc/edge`, `takos-inc/takoform`, and th
 | `host_api_root` | `TAKOFORM_HOST_API_ROOT` | Optional exact API base URL without trailing slash (must match Discovery `baseUrl`). |
 | `token` | `TAKOFORM_TOKEN` | Static Bearer token (mutually exclusive with `token_file`). |
 | `token_file` | `TAKOFORM_TOKEN_FILE` | Path to a `0600` regular file re-read on every request (POSIX only). |
-| `settlement_allowance_id` | `TAKOFORM_ALLOWANCE_ID` | Default Settlement Allowance ID for paid Offerings (never injected for `free` Offerings). |
+| `settlement_allowance_id` | `TAKOFORM_ALLOWANCE_ID` | Default Settlement Allowance ID for metered/included Offerings (required on Takoserver, including the `$1.50/month` free personal org credit; never injected for `free` Offerings). |
 | `allow_insecure_loopback` | `TAKOFORM_ALLOW_INSECURE_LOOPBACK` | Opt-in `http://` for loopback endpoints only (`127.0.0.1`, `[::1]`, `localhost`). |
 
 ## Resources (18 Edge Forms `1.0.0`)

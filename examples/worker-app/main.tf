@@ -10,7 +10,8 @@ terraform {
 }
 
 # Inherits TAKOFORM_ENDPOINT, TAKOFORM_TOKEN (or TAKOFORM_TOKEN_FILE),
-# and optional TAKOFORM_ALLOWANCE_ID from the environment.
+# and TAKOFORM_ALLOWANCE_ID (required on metered Hosts such as Takoserver,
+# including the $1.50/month free personal org credit) from the environment.
 provider "edge" {}
 
 variable "api_secret" {
@@ -42,8 +43,10 @@ resource "edge_sqlite_migration_set" "v1" {
   name = "app-migrations-v1"
 
   spec = {
+    # Takoserver requires a direct HTTP 200 strict JSON manifest (zero redirects,
+    # identity encoding; not a .tgz tarball), with sha256 matching the manifest bytes.
     artifact = {
-      url    = "https://artifacts.example.com/migrations-v1.tgz"
+      url    = "https://artifacts.example.com/migrations-v1/schema-manifest.json"
       sha256 = "1111111111111111111111111111111111111111111111111111111111111111"
     }
   }
@@ -106,8 +109,10 @@ resource "edge_worker_bundle" "v1" {
   name = "app-api-bundle-v1"
 
   spec = {
+    # Takoserver requires a direct HTTP 200 strict JSON manifest (zero redirects,
+    # identity encoding; not a .tgz tarball), with sha256 matching the manifest bytes.
     artifact = {
-      url    = "https://artifacts.example.com/api-v1.tgz"
+      url    = "https://artifacts.example.com/api-v1/worker-manifest.json"
       sha256 = "3333333333333333333333333333333333333333333333333333333333333333"
     }
   }
@@ -117,8 +122,9 @@ resource "edge_static_asset_bundle" "web_v1" {
   name = "app-web-assets-v1"
 
   spec = {
+    # Direct HTTP 200 strict JSON manifest (zero redirects, identity encoding).
     artifact = {
-      url    = "https://artifacts.example.com/web-v1.tgz"
+      url    = "https://artifacts.example.com/web-v1/assets-manifest.json"
       sha256 = "4444444444444444444444444444444444444444444444444444444444444444"
     }
   }
@@ -200,6 +206,10 @@ resource "edge_worker_endpoint" "api" {
   spec = {
     worker = { resource_uid = edge_module_worker.api.id }
   }
+
+  # Ensure an active WorkerDeployment exists before creating the endpoint,
+  # and destroy the endpoint before destroying the deployment.
+  depends_on = [edge_worker_deployment.live]
 }
 
 resource "edge_worker_custom_domain" "api" {
@@ -209,6 +219,8 @@ resource "edge_worker_custom_domain" "api" {
     worker   = { resource_uid = edge_module_worker.api.id }
     hostname = "app.example.com"
   }
+
+  depends_on = [edge_worker_deployment.live]
 }
 
 resource "edge_worker_cron_trigger" "nightly" {
@@ -218,6 +230,8 @@ resource "edge_worker_cron_trigger" "nightly" {
     worker = { resource_uid = edge_module_worker.api.id }
     cron   = "0 3 * * *"
   }
+
+  depends_on = [edge_worker_deployment.live]
 }
 
 resource "edge_queue_consumer" "jobs" {
@@ -233,6 +247,8 @@ resource "edge_queue_consumer" "jobs" {
     retry_delay_seconds       = 30
     dead_letter_queue         = { resource_uid = edge_at_least_once_queue.jobs_dlq.id }
   }
+
+  depends_on = [edge_worker_deployment.live]
 }
 
 output "endpoint_url" {

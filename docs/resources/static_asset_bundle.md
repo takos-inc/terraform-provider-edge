@@ -2,7 +2,7 @@
 page_title: "edge_static_asset_bundle Resource - edge"
 subcategory: "Edge Forms 1.0.0"
 description: |-
-  Immutable static web asset archive referenced by public HTTPS URL and SHA-256 digest.
+  Immutable static web asset bundle referenced by public HTTPS URL and SHA-256 digest.
 ---
 
 # edge_static_asset_bundle
@@ -11,9 +11,16 @@ Manages a **StaticAssetBundle** Resource
 (`https://edge.forms.takoform.com/forms/StaticAssetBundle/1.0.0/`) on a
 Takoform v1 (`takoform.com/v1`) Host.
 
-`edge_static_asset_bundle` registers an immutable static asset archive verified
+`edge_static_asset_bundle` registers an immutable static asset bundle verified
 by its SHA-256 digest for attachment to [`edge_worker_version`](worker_version.md)
 via `spec.assets`. Any change to `spec` forces replacement.
+
+> **Takoserver artifact format:** Takoserver (`https://api.takoserver.com`)
+> requires `spec.artifact.url` to return a direct HTTP 200 strict JSON manifest
+> (for example `assets-manifest.json` with
+> `{ "files": [{ "path": "index.html", "url", "sha256", "mediaType": "text/html" }] }`)
+> with zero 3xx redirects and `identity` encoding (not a `.tgz` tarball).
+> `spec.artifact.sha256` must match the SHA-256 digest of the manifest JSON bytes.
 
 ## Example Usage
 
@@ -23,7 +30,7 @@ resource "edge_static_asset_bundle" "web_v1" {
 
   spec = {
     artifact = {
-      url    = "https://artifacts.example.com/web-v1.tgz"
+      url    = "https://artifacts.example.com/web-v1/assets-manifest.json"
       sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }
   }
@@ -72,7 +79,7 @@ resource "edge_static_asset_bundle" "web_v1" {
 
 Required:
 
-- `artifact` (Attributes) Immutable static asset archive reference. Forces
+- `artifact` (Attributes) Immutable static asset bundle manifest reference. Forces
   replacement. See [below for nested schema](#nestedatt--spec--artifact).
 
 <a id="nestedatt--spec--artifact"></a>

@@ -22,7 +22,8 @@ terraform {
 }
 
 # Both Takoform SDK providers inherit TAKOFORM_ENDPOINT, TAKOFORM_TOKEN,
-# and TAKOFORM_ALLOWANCE_ID automatically with zero duplicated config.
+# and TAKOFORM_ALLOWANCE_ID (required on metered Hosts such as Takoserver,
+# including the $1.50/month free personal org credit) automatically with zero duplicated config.
 provider "edge" {}
 provider "takoform" {}
 provider "cloudflare" {}
@@ -62,8 +63,10 @@ resource "edge_worker_bundle" "v1" {
   name = "api-bundle-${random_id.suffix.hex}"
 
   spec = {
+    # Takoserver requires a direct HTTP 200 strict JSON manifest (zero redirects,
+    # identity encoding; not a .tgz tarball), with sha256 matching the manifest bytes.
     artifact = {
-      url    = "https://artifacts.example.com/api-v1.tgz"
+      url    = "https://artifacts.example.com/api-v1/worker-manifest.json"
       sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }
   }
@@ -128,6 +131,10 @@ resource "edge_worker_endpoint" "api" {
   spec = {
     worker = { resource_uid = edge_module_worker.api.id }
   }
+
+  # Ensure an active WorkerDeployment exists before creating the endpoint,
+  # and destroy the endpoint before destroying the deployment.
+  depends_on = [edge_worker_deployment.live]
 }
 
 # Point a Cloudflare DNS CNAME directly at the Edge Worker endpoint hostname.

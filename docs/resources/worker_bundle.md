@@ -2,7 +2,7 @@
 page_title: "edge_worker_bundle Resource - edge"
 subcategory: "Edge Forms 1.0.0"
 description: |-
-  Immutable ES module Worker code archive referenced by public HTTPS URL and SHA-256 digest.
+  Immutable ES module Worker code bundle referenced by public HTTPS URL and SHA-256 digest.
 ---
 
 # edge_worker_bundle
@@ -11,9 +11,16 @@ Manages a **WorkerBundle** Resource
 (`https://edge.forms.takoform.com/forms/WorkerBundle/1.0.0/`) on a Takoform v1
 (`takoform.com/v1`) Host.
 
-`edge_worker_bundle` registers an immutable ES module code archive verified by
+`edge_worker_bundle` registers an immutable ES module code bundle verified by
 its SHA-256 digest for use in [`edge_worker_version`](worker_version.md). Any
 change to `spec` forces replacement.
+
+> **Takoserver artifact format:** Takoserver (`https://api.takoserver.com`)
+> requires `spec.artifact.url` to return a direct HTTP 200 strict JSON manifest
+> (for example `worker-manifest.json` with
+> `{ "entrypoint": "index.js", "files": [{ "path", "url", "sha256", "mediaType" }] }`)
+> with zero 3xx redirects and `identity` encoding (not a `.tgz` tarball).
+> `spec.artifact.sha256` must match the SHA-256 digest of the manifest JSON bytes.
 
 ## Example Usage
 
@@ -23,7 +30,7 @@ resource "edge_worker_bundle" "api_v1" {
 
   spec = {
     artifact = {
-      url    = "https://artifacts.example.com/api-v1.tgz"
+      url    = "https://artifacts.example.com/api-v1/worker-manifest.json"
       sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }
   }
@@ -72,7 +79,7 @@ resource "edge_worker_bundle" "api_v1" {
 
 Required:
 
-- `artifact` (Attributes) Immutable ES module archive reference. Forces
+- `artifact` (Attributes) Immutable ES module bundle manifest reference. Forces
   replacement. See [below for nested schema](#nestedatt--spec--artifact).
 
 <a id="nestedatt--spec--artifact"></a>

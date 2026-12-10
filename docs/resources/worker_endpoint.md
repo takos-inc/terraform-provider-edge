@@ -15,6 +15,11 @@ v1 (`takoform.com/v1`) Host.
 Host-assigned HTTPS origin and exports typed `hostname` and `url` outputs. Any
 change to `spec` forces replacement.
 
+> **Ordering requirement:** Add `depends_on = [edge_worker_deployment.<name>]`
+> so the Host has an active [`edge_worker_deployment`](worker_deployment.md)
+> before creating the endpoint, and destroys the endpoint before destroying the
+> deployment.
+
 ## Example Usage
 
 ```hcl
@@ -26,6 +31,8 @@ resource "edge_worker_endpoint" "api" {
       resource_uid = edge_module_worker.api.id
     }
   }
+
+  depends_on = [edge_worker_deployment.api]
 }
 
 output "api_url" {
