@@ -6,22 +6,23 @@ description: |-
 
 # Edge Provider
 
-The **Edge** provider (`registry.terraform.io/takos-inc/edge`) provides strongly
-typed OpenTofu and Terraform resources for all **18 frozen Edge Forms `1.0.0`**
+The `edge` provider (`takos-inc/edge`, latest `v1.0.1` on
+[Terraform Registry](https://registry.terraform.io/providers/takos-inc/edge/latest)
+and [OpenTofu Registry](https://search.opentofu.org/provider/takos-inc/edge/latest))
+provides typed OpenTofu and Terraform resources for all **18 frozen Edge Forms `1.0.0`**
 (`https://edge.forms.takoform.com/forms/<Kind>/1.0.0/`) against any compatible
 **Takoform v1** (`takoform.com/v1`) Host over Plugin Protocol v6.
 
-The Host executes workloads, manages runtime placement, enforces credentials,
-and handles Settlement; this provider owns typed HCL schemas, plan-time
+The Host executes workloads, manages placement, enforces credentials, and
+handles Settlement. This provider handles typed HCL schemas, plan-time
 validation, Write-Only secret delivery (`private_inputs_wo`), generation-fenced
 updates, pure-UID import, and zero-drift state tracking.
 
-For arbitrary third-party Takoform v1 Forms (`takoform_resource`) and read-only
-Host/Offering/Resource data sources (`data.takoform_host`,
-`data.takoform_offering`, `data.takoform_resource`), pair this provider with
-[`takos-inc/takoform`](https://registry.terraform.io/providers/takos-inc/takoform/latest).
-Both providers inherit the same `TAKOFORM_*` environment variables so a single
-Host requires no duplicate configuration.
+For arbitrary Takoform v1 Forms (`takoform_resource`) and read-only data sources
+(`data.takoform_host`, `data.takoform_offering`, `data.takoform_resource`), pair
+with [`takos-inc/takoform`](https://registry.terraform.io/providers/takos-inc/takoform/latest)
+([OpenTofu Registry](https://search.opentofu.org/provider/takos-inc/takoform/latest)).
+Both providers read the same `TAKOFORM_*` environment variables.
 
 ## Example Usage
 
@@ -32,11 +33,11 @@ terraform {
   required_providers {
     edge = {
       source  = "takos-inc/edge"
-      version = "~> 1.0"
+      version = ">= 1.0.1, < 2.0"
     }
     takoform = {
       source  = "takos-inc/takoform"
-      version = "~> 1.0"
+      version = ">= 1.0.1, < 2.0"
     }
   }
 }

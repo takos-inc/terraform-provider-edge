@@ -1,13 +1,14 @@
-# Terraform / OpenTofu Provider for Takoform Edge Forms (`takos-inc/edge`)
+# terraform-provider-edge (`takos-inc/edge`)
 
-The **Edge** provider (`registry.terraform.io/takos-inc/edge`) manages all **18 Edge Forms `1.0.0`** (`https://edge.forms.takoform.com/forms/<Kind>/1.0.0/`) on any compatible **Takoform v1** (`takoform.com/v1`) Host using Terraform Plugin Protocol v6.
+OpenTofu and Terraform provider (Plugin Protocol v6) for all **18 Edge Forms `1.0.0`** (`https://edge.forms.takoform.com/forms/<Kind>/1.0.0/`) on any compatible **Takoform v1** (`takoform.com/v1`) Host.
 
-Built on the shared Takoform v1 Go SDK ([`github.com/takos-inc/takoform-provider-sdk-go`](https://github.com/takos-inc/takoform-provider-sdk-go)), it inherits the unified `TAKOFORM_*` configuration contract and composes naturally with [`takos-inc/takoform`](https://github.com/takos-inc/terraform-provider-takoform) (generic `takoform_resource` + Host/Offering/Resource data sources) as well as third-party providers such as Cloudflare, AWS, and Random.
+- **Latest release:** `v1.0.1` ([Terraform Registry](https://registry.terraform.io/providers/takos-inc/edge/latest) · [OpenTofu Registry](https://search.opentofu.org/provider/takos-inc/edge/latest))
+- **SDK & composition:** Built on [`takos-inc/takoform-provider-sdk-go`](https://github.com/takos-inc/takoform-provider-sdk-go) (`v1.0.1`). Shares the `TAKOFORM_*` environment contract with [`takos-inc/takoform`](https://github.com/takos-inc/terraform-provider-takoform) (generic `takoform_resource` and Host/Offering/Resource data sources) and composes with third-party providers via plain string UIDs.
 
 ## Requirements
 
-- **OpenTofu `>= 1.11.0`** or **Terraform `>= 1.11.0`** (required for Write-Only `private_inputs_wo` attributes)
-- **Go `>= 1.25.0`** (to build from source)
+- **OpenTofu `>= 1.11.0`** or **Terraform `>= 1.11.0`** (required for Write-Only `private_inputs_wo`)
+- **Go `>= 1.25.0`** (building from source)
 
 ## Quick Start
 
@@ -18,7 +19,7 @@ terraform {
   required_providers {
     edge = {
       source  = "takos-inc/edge"
-      version = "~> 1.0"
+      version = ">= 1.0.1, < 2.0"
     }
   }
 }
@@ -169,11 +170,11 @@ All Takoform SDK-based providers (`takos-inc/edge`, `takos-inc/takoform`, and th
 
 ## Multi-Provider Composition
 
-Because Takoform v1 Resource references are plain string UIDs and all SDK providers inherit `TAKOFORM_*`, you can freely combine `takos-inc/edge`, `takos-inc/takoform`, `cloudflare/cloudflare`, `hashicorp/aws`, and `hashicorp/random` in one configuration. See:
+Takoform v1 Resource references are plain string UIDs and all SDK providers read `TAKOFORM_*`, so `takos-inc/edge` works in one HCL graph alongside `takos-inc/takoform`, `cloudflare/cloudflare`, `hashicorp/aws`, and `hashicorp/random`:
 
-- [`examples/worker-app/main.tf`](examples/worker-app/main.tf) — Complete Edge Worker + storage + queue + cron + container stack
-- [`examples/multi-provider/main.tf`](examples/multi-provider/main.tf) — Composing `takos-inc/edge`, `takos-inc/takoform`, `cloudflare/cloudflare`, and `hashicorp/random`
-- [`docs/index.md`](docs/index.md) — Full Registry provider and resource documentation
+- [`examples/worker-app/main.tf`](examples/worker-app/main.tf) — Edge Worker + storage + queue + cron + container stack
+- [`examples/multi-provider/main.tf`](examples/multi-provider/main.tf) — `takos-inc/edge`, `takos-inc/takoform`, `cloudflare/cloudflare`, and `hashicorp/random`
+- [`docs/index.md`](docs/index.md) — Registry provider and resource reference
 
 ## Development
 
