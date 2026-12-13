@@ -48,6 +48,8 @@ func NormalizeSpec(formURL string, spec map[string]any) (map[string]any, error) 
 		return normalizeQueueConsumerSpec(spec)
 	case ContainerURL:
 		return normalizeContainerSpec(spec)
+	case ContainerServiceURL:
+		return normalizeContainerServiceSpec(spec)
 	default:
 		return nil, fmt.Errorf("missing spec normalizer for %s", formURL)
 	}
@@ -401,7 +403,7 @@ func RequiresReplace(formURL string, prevSpec, nextSpec map[string]any) (bool, e
 // (using its wire name) requires replacing the Resource.
 func SpecFieldRequiresReplace(formURL, field string) bool {
 	switch formURL {
-	case ContainerURL, AtLeastOnceQueueURL:
+	case ContainerURL, ContainerServiceURL, AtLeastOnceQueueURL:
 		return false
 	case WorkerDeploymentURL, WorkerCronTriggerURL:
 		return field == "worker"

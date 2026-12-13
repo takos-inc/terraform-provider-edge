@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/takos-inc/takoform-provider-sdk-go/hostv1"
@@ -191,6 +194,84 @@ func addressDerivedOutputs(hostnameDesc, urlDesc string) []tfprovider.DerivedOut
 			},
 		},
 	}
+}
+
+func validateContainerServiceOutput(res hostv1.Resource) error {
+	for key := range res.Output {
+		if key != "url" {
+			return fmt.Errorf("unexpected ContainerService output field %q", key)
+		}
+	}
+	rawURL, hasURL := res.Output["url"]
+
+	effectiveSpec := res.Spec
+	if res.Confirmed != nil && len(res.Confirmed.Spec) > 0 {
+		effectiveSpec = res.Confirmed.Spec
+	}
+	effectiveIngress := ""
+	if len(effectiveSpec) > 0 {
+		effectiveIngress, _ = effectiveSpec["ingress"].(string)
+		if effectiveIngress == "" {
+			effectiveIngress = "private"
+		}
+	}
+
+	if !hasURL {
+		if res.Confirmed != nil && effectiveIngress == "public" {
+			return errors.New("confirmed public ContainerService must expose output.url")
+		}
+		return nil
+	}
+	if effectiveIngress == "private" {
+		return errors.New("private ContainerService must not expose output.url")
+	}
+	urlStr, ok := rawURL.(string)
+	if !ok || !strings.HasPrefix(urlStr, "https://") {
+		return errors.New("expected a canonical public HTTPS URL https://<hostname>")
+	}
+	rest := strings.TrimPrefix(urlStr, "https://")
+	host := strings.TrimSuffix(rest, "/")
+	canonical, canonicalOK := edgev1.CanonicalCustomDomainHostname(host)
+	if !canonicalOK || host != canonical || (urlStr != "https://"+host && urlStr != "https://"+host+"/") {
+		return errors.New("expected a canonical public HTTPS URL https://<hostname>")
+	}
+	return nil
+}
+
+func containerServiceDerivedOutputs() []tfprovider.DerivedOutput {
+	return []tfprovider.DerivedOutput{
+		{
+			Name: "url",
+			Attribute: schema.StringAttribute{
+				Computed:    true,
+				Description: "Stable public HTTPS URL assigned by the Host when spec.ingress is \"public\" (from output.url), or null for \"private\" services.",
+			},
+			Validate: validateContainerServiceOutput,
+			Extract: func(res hostv1.Resource) attr.Value {
+				if u, ok := res.Output["url"].(string); ok && u != "" {
+					return types.StringValue(u)
+				}
+				return types.StringNull()
+			},
+		},
+	}
+}
+
+func containerServiceDefaultScaleObject() types.Object {
+	return types.ObjectValueMust(
+		map[string]attr.Type{
+			"min_instances":           types.Int64Type,
+			"max_instances":           types.Int64Type,
+			"concurrency":             types.Int64Type,
+			"request_timeout_seconds": types.Int64Type,
+		},
+		map[string]attr.Value{
+			"min_instances":           types.Int64Value(0),
+			"max_instances":           types.Int64Value(2),
+			"concurrency":             types.Int64Value(8),
+			"request_timeout_seconds": types.Int64Value(300),
+		},
+	)
 }
 
 func edgeForms() []tfprovider.TypedForm {
@@ -412,6 +493,75 @@ func edgeForms() []tfprovider.TypedForm {
 				RequiredKeys:    extractRequiredSensitiveVars,
 				Validate:        validateEdgePrivateInputs(edgev1.ContainerURL),
 			},
+		},
+		&edgeForm{
+			typeSuffix:  "container_service",
+			formURL:     edgev1.ContainerServiceURL,
+			description: "Manages a ContainerService Resource (" + edgev1.ContainerServiceURL + ") running a standalone serverless OCI HTTP service on a Takoform v1 Host.",
+			specAttrs: map[string]schema.Attribute{
+				"image":       tfprovider.StringAttr(true, "Digest-pinned OCI image reference with an explicit registry host (for example ghcr.io/example/backend@sha256:<64-hex>, 1..512 characters). Updated in place."),
+				"port":        tfprovider.IntAttr(true, "Container HTTP listener port (1..65535). The runtime supplies PORT and the container listens on 0.0.0.0. Updated in place."),
+				"health_path": tfprovider.StringAttr(true, "Absolute HTTP health probe path starting with '/' (1..2048 characters). Updated in place."),
+				"environment": schema.MapAttribute{
+					Optional:    true,
+					Computed:    true,
+					ElementType: types.StringType,
+					Default:     mapdefault.StaticValue(types.MapValueMust(types.StringType, map[string]attr.Value{})),
+					Description: "Public non-secret environment variables injected into the service (at most 64 entries; must not collide with required_sensitive_vars or reserved PORT/CLOUDFLARE_/TAKOFORM_ names). Updated in place.",
+				},
+				"required_sensitive_vars": tfprovider.SetAttr(false, true, "Names of secret environment variables supplied at apply time via private_inputs_wo (uppercase ASCII identifiers, at most 64 names; cannot use PORT or CLOUDFLARE_/TAKOFORM_ prefixes). Values never enter state. Updated in place."),
+				"ingress": schema.StringAttribute{
+					Optional:    true,
+					Computed:    true,
+					Default:     stringdefault.StaticString("private"),
+					Description: "Service ingress mode: \"public\" (Host assigns a stable HTTPS url output) or \"private\" (default; no public URL). Updated in place.",
+				},
+				"outbound_internet": schema.BoolAttribute{
+					Optional:    true,
+					Computed:    true,
+					Default:     booldefault.StaticBool(false),
+					Description: "Whether outbound public internet access is enabled for the service (default false). Updated in place.",
+				},
+				"scale": schema.SingleNestedAttribute{
+					Optional:    true,
+					Computed:    true,
+					Default:     objectdefault.StaticValue(containerServiceDefaultScaleObject()),
+					Description: "Autoscaling, per-instance concurrency, and request timeout settings. Updated in place.",
+					Attributes: map[string]schema.Attribute{
+						"min_instances": schema.Int64Attribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     int64default.StaticInt64(0),
+							Description: "Minimum warm instances kept ready (0..100, default 0 for scale-to-zero). Updated in place.",
+						},
+						"max_instances": schema.Int64Attribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     int64default.StaticInt64(2),
+							Description: "Maximum concurrent instances allowed (1..1000, default 2; must be greater than or equal to min_instances). Updated in place.",
+						},
+						"concurrency": schema.Int64Attribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     int64default.StaticInt64(8),
+							Description: "Maximum concurrent requests routed to one instance (1..1000, default 8). Updated in place.",
+						},
+						"request_timeout_seconds": schema.Int64Attribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     int64default.StaticInt64(300),
+							Description: "Maximum request duration in seconds (1..3600, default 300). Updated in place.",
+						},
+					},
+				},
+			},
+			privateInputs: tfprovider.PrivateInputsPolicy{
+				Supported:       true,
+				ReplaceOnChange: false,
+				RequiredKeys:    extractRequiredSensitiveVars,
+				Validate:        validateEdgePrivateInputs(edgev1.ContainerServiceURL),
+			},
+			derivedOutputs: containerServiceDerivedOutputs(),
 		},
 	}
 }

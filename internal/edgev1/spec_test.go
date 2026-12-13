@@ -14,6 +14,7 @@ func TestEdgeFormCatalogIsExactAndClosed(t *testing.T) {
 		{"ActorNamespace", ActorNamespaceURL, "edge_actor_namespace"},
 		{"AtLeastOnceQueue", AtLeastOnceQueueURL, "edge_at_least_once_queue"},
 		{"Container", ContainerURL, "edge_container"},
+		{"ContainerService", ContainerServiceURL, "edge_container_service"},
 		{"DurableWorkflow", DurableWorkflowURL, "edge_durable_workflow"},
 		{"EdgeKVNamespace", EdgeKVNamespaceURL, "edge_kv_namespace"},
 		{"ModuleWorker", ModuleWorkerURL, "edge_module_worker"},
@@ -135,6 +136,7 @@ func edgeTestValidSpecs() map[string]map[string]any {
 		ActorNamespaceURL:             {"worker": edgeTestRef("worker-a"), "className": "Actor"},
 		AtLeastOnceQueueURL:           {"messageRetentionSeconds": 60},
 		ContainerURL:                  {"image": "docker.io/acme/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "httpPort": 8080, "healthPath": "/", "workloadRevision": "r1"},
+		ContainerServiceURL:           {"image": "ghcr.io/acme/service@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "port": 8080, "healthPath": "/healthz"},
 		DurableWorkflowURL:            {"worker": edgeTestRef("worker-a"), "className": "Workflow"},
 		EdgeKVNamespaceURL:            {},
 		ModuleWorkerURL:               {},
@@ -156,7 +158,7 @@ func edgeTestValidSpecs() map[string]map[string]any {
 func TestNormalizeSpecAcceptsAllExactTopLevelFormsAndRejectsUnknownFields(t *testing.T) {
 	t.Parallel()
 	specs := edgeTestValidSpecs()
-	if got, want := len(specs), 18; got != want {
+	if got, want := len(specs), 19; got != want {
 		t.Fatalf("test fixture has %d forms; want %d", got, want)
 	}
 	for _, formURL := range URLs() {
@@ -424,6 +426,11 @@ func TestRequiresReplaceAndValidateUpdateMatrix(t *testing.T) {
 			after:  mergeEdgeSpec(edgeTestValidSpecs()[ContainerURL], map[string]any{"workloadRevision": "r2"}),
 		},
 		{
+			name: "container service ingress and scale can update in place", form: ContainerServiceURL,
+			before: edgeTestValidSpecs()[ContainerServiceURL],
+			after:  mergeEdgeSpec(edgeTestValidSpecs()[ContainerServiceURL], map[string]any{"ingress": "public", "scale": map[string]any{"minInstances": 1, "maxInstances": 5}}),
+		},
+		{
 			name: "queue retention can update in place", form: AtLeastOnceQueueURL,
 			before: edgeTestValidSpecs()[AtLeastOnceQueueURL],
 			after:  map[string]any{"messageRetentionSeconds": 120},
@@ -525,7 +532,7 @@ func TestRequiresReplaceAndValidateUpdateMatrix(t *testing.T) {
 func TestPrivateInputSupportAndValidation(t *testing.T) {
 	t.Parallel()
 	for _, formURL := range URLs() {
-		want := formURL == WorkerVersionURL || formURL == ContainerURL
+		want := formURL == WorkerVersionURL || formURL == ContainerURL || formURL == ContainerServiceURL
 		if got := SupportsPrivateInputs(formURL); got != want {
 			t.Errorf("SupportsPrivateInputs(%s) = %v, want %v", formURL, got, want)
 		}
@@ -562,11 +569,14 @@ func TestPrivateInputSupportAndValidation(t *testing.T) {
 	if err := ValidatePrivateInputs(ContainerURL, map[string]any{"requiredSensitiveVars": []string{"TOKEN"}}, map[string]string{"TOKEN": "value"}); err != nil {
 		t.Errorf("failed to validate private inputs against the declared names: %v", err)
 	}
+	if err := ValidatePrivateInputs(ContainerServiceURL, map[string]any{"requiredSensitiveVars": []string{"DATABASE_URL"}}, map[string]string{"DATABASE_URL": "postgres://example"}); err != nil {
+		t.Errorf("failed to validate ContainerService private inputs against the declared names: %v", err)
+	}
 }
 
 func TestPrivateInputUnicodeAndByteLimits(t *testing.T) {
 	t.Parallel()
-	for _, formURL := range []string{WorkerVersionURL, ContainerURL} {
+	for _, formURL := range []string{WorkerVersionURL, ContainerURL, ContainerServiceURL} {
 		t.Run(formURL, func(t *testing.T) {
 			spec := edgeTestValidSpecs()[formURL]
 			const maximumScalars = 16384

@@ -154,6 +154,49 @@ func TestValidatePartialSpecRejectsKnownInvariantsAndAllowsUnknowns(t *testing.T
 				"environment": map[string]any{"WORKER_URL": Unknown},
 			},
 		},
+		{
+			name: "ContainerService rejects invalid ingress with unknown image",
+			form: ContainerServiceURL,
+			spec: map[string]any{
+				"image": Unknown, "port": 8080, "healthPath": "/healthz", "ingress": "workspace",
+			},
+			wantErr: "ingress",
+		},
+		{
+			name: "ContainerService rejects reserved PORT env with unknown value",
+			form: ContainerServiceURL,
+			spec: map[string]any{
+				"image": validImage, "port": 8080, "healthPath": "/healthz",
+				"environment": map[string]any{"PORT": Unknown},
+			},
+			wantErr: "environment",
+		},
+		{
+			name: "ContainerService rejects minInstances > maxInstances when both known",
+			form: ContainerServiceURL,
+			spec: map[string]any{
+				"image": Unknown, "port": 8080, "healthPath": "/healthz",
+				"scale": map[string]any{"minInstances": 4, "maxInstances": 2, "concurrency": Unknown},
+			},
+			wantErr: "scale.maxInstances",
+		},
+		{
+			name: "ContainerService allows unknown scale bounds without false cross-field error",
+			form: ContainerServiceURL,
+			spec: map[string]any{
+				"image": Unknown, "port": Unknown, "healthPath": Unknown, "ingress": Unknown, "outboundInternet": Unknown,
+				"environment": map[string]any{"API_URL": Unknown},
+				"scale":       map[string]any{"minInstances": 5, "maxInstances": Unknown, "concurrency": Unknown, "requestTimeoutSeconds": Unknown},
+			},
+		},
+		{
+			name: "ContainerService allows completely unknown scale object",
+			form: ContainerServiceURL,
+			spec: map[string]any{
+				"image": validImage, "port": 8080, "healthPath": "/healthz",
+				"scale": Unknown,
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := ValidatePartialSpec(tc.form, tc.spec)

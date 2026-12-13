@@ -19,7 +19,7 @@ func sensitiveNames(spec map[string]any) ([]any, error) {
 
 // SupportsPrivateInputs reports whether the exact Edge Form accepts private inputs.
 func SupportsPrivateInputs(formURL string) bool {
-	return formURL == WorkerVersionURL || formURL == ContainerURL
+	return formURL == WorkerVersionURL || formURL == ContainerURL || formURL == ContainerServiceURL
 }
 
 // ValidatePrivateInputs validates a complete supplied private-input map against

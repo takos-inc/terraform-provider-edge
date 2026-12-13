@@ -1,8 +1,8 @@
 # terraform-provider-edge (`takos-inc/edge`)
 
-OpenTofu and Terraform provider (Plugin Protocol v6) for all **18 Edge Forms `1.0.0`** (`https://edge.forms.takoform.com/forms/<Kind>/1.0.0/`) on any compatible **Takoform v1** (`takoform.com/v1`) Host.
+OpenTofu and Terraform provider (Plugin Protocol v6) for all **19 Edge Forms `1.0.0`** (`https://edge.forms.takoform.com/forms/<Kind>/1.0.0/`) on any compatible **Takoform v1** (`takoform.com/v1`) Host.
 
-- **Latest release:** `v1.0.1` ([Terraform Registry](https://registry.terraform.io/providers/takos-inc/edge/latest) · [OpenTofu Registry](https://search.opentofu.org/provider/takos-inc/edge/latest))
+- **Published registry release:** `v1.0.1` ([Terraform Registry](https://registry.terraform.io/providers/takos-inc/edge/latest) · [OpenTofu Registry](https://search.opentofu.org/provider/takos-inc/edge/latest); `edge_container_service` is added on `main` for the next release)
 - **SDK & composition:** Built on [`takos-inc/takoform-provider-sdk-go`](https://github.com/takos-inc/takoform-provider-sdk-go) (`v1.0.1`). Shares the `TAKOFORM_*` environment contract with [`takos-inc/takoform`](https://github.com/takos-inc/terraform-provider-takoform) (generic `takoform_resource` and Host/Offering/Resource data sources) and composes with third-party providers via plain string UIDs.
 
 ## Requirements
@@ -145,7 +145,7 @@ All Takoform SDK-based providers (`takos-inc/edge`, `takos-inc/takoform`, and th
 | `settlement_allowance_id` | `TAKOFORM_ALLOWANCE_ID` | Default Settlement Allowance ID for metered/included Offerings (required on Takoserver, including the `$1.50/month` free personal org credit; never injected for `free` Offerings). |
 | `allow_insecure_loopback` | `TAKOFORM_ALLOW_INSECURE_LOOPBACK` | Opt-in `http://` for loopback endpoints only (`127.0.0.1`, `[::1]`, `localhost`). |
 
-## Resources (18 Edge Forms `1.0.0`)
+## Resources (19 Edge Forms `1.0.0`)
 
 | Resource | Edge Form `1.0.0` | Mutability & Notes |
 | --- | --- | --- |
@@ -167,6 +167,7 @@ All Takoform SDK-based providers (`takos-inc/edge`, `takos-inc/takoform`, and th
 | `edge_actor_namespace` | `ActorNamespace` | Immutable spec |
 | `edge_durable_workflow` | `DurableWorkflow` | Immutable spec |
 | `edge_container` | `Container` | All spec fields + Write-Only `private_inputs_wo` mutable in place |
+| `edge_container_service` | `ContainerService` | Standalone serverless OCI HTTP service; all spec fields + Write-Only `private_inputs_wo` mutable in place; outputs `url` for public ingress |
 
 ## Multi-Provider Composition
 
