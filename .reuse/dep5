@@ -1,0 +1,7 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: terraform-provider-edge
+Source: https://github.com/takos-inc/terraform-provider-edge
+
+Files: *
+Copyright: 2026 Takos Inc.
+License: MIT

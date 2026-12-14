@@ -1,0 +1,13 @@
+{
+  "name": "terraform-provider-edge",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "fmt": "gofmt -w .",
+    "fmt:check": "unformatted=\"$(gofmt -l .)\" && if [ -n \"$unformatted\" ]; then printf 'Files need gofmt:\\n%s\\n' \"$unformatted\" >&2; exit 1; fi",
+    "vet": "go vet ./...",
+    "build": "go build ./...",
+    "test": "go test -race -count=1 ./...",
+    "check": "bun run fmt:check && bun run vet && bun run build && bun run test"
+  }
+}
