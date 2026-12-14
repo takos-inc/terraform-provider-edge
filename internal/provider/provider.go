@@ -1,4 +1,4 @@
-// Package provider wires all 18 frozen Takoform Edge Forms 1.0.0 onto the
+// Package provider wires all 19 Takoform Edge Forms 1.0.0 onto the
 // shared Takoform v1 provider SDK (takoform-provider-sdk-go/tfprovider).
 package provider
 
@@ -12,8 +12,8 @@ import (
 
 const (
 	providerTypeName = "edge"
-	providerDesc     = "Manage all 18 Takoform Edge Forms 1.0.0 (edge.forms.takoform.com) on any compatible Takoform v1 (takoform.com/v1) Host."
-	providerMDDesc   = "Manage all 18 Takoform Edge Forms `1.0.0` (`edge.forms.takoform.com`) on any compatible Takoform v1 (`takoform.com/v1`) Host."
+	providerDesc     = "Manage all 19 Takoform Edge Forms 1.0.0 (edge.forms.takoform.com) on any compatible Takoform v1 (takoform.com/v1) Host."
+	providerMDDesc   = "Manage all 19 Takoform Edge Forms `1.0.0` (`edge.forms.takoform.com`) on any compatible Takoform v1 (`takoform.com/v1`) Host."
 )
 
 func providerSpec(version string) tfprovider.ProviderSpec {

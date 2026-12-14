@@ -18,7 +18,7 @@ import (
 	"github.com/takos-inc/terraform-provider-edge/internal/edgev1"
 )
 
-func TestOpenTofuEndToEndAll18EdgeFormsWriteOnlyRotationImportAndDestroy(t *testing.T) {
+func TestOpenTofuEndToEndAll19EdgeFormsWriteOnlyRotationImportAndDestroy(t *testing.T) {
 	tofuBin, err := exec.LookPath("tofu")
 	if err != nil {
 		t.Skip("tofu binary not found in PATH; skipping real OpenTofu E2E test")
@@ -31,6 +31,8 @@ func TestOpenTofuEndToEndAll18EdgeFormsWriteOnlyRotationImportAndDestroy(t *test
 		workerSecretV2 = "EDGE_WORKER_SECRET_V2_NEVER_IN_STATE"
 		ctrSecretV1    = "EDGE_CONTAINER_SECRET_V1_NEVER_IN_STATE"
 		ctrSecretV2    = "EDGE_CONTAINER_SECRET_V2_NEVER_IN_STATE"
+		svcSecretV1    = "EDGE_CONTAINER_SERVICE_SECRET_V1_NEVER_IN_STATE"
+		svcSecretV2    = "EDGE_CONTAINER_SERVICE_SECRET_V2_NEVER_IN_STATE"
 	)
 
 	// 1. Build the real terraform-provider-edge binary from root main.go.
@@ -41,7 +43,7 @@ func TestOpenTofuEndToEndAll18EdgeFormsWriteOnlyRotationImportAndDestroy(t *test
 		t.Fatalf("go build terraform-provider-edge failed: %v\n%s", err, out)
 	}
 
-	// 2. Start FakeHost advertising all 18 Edge Forms 1.0.0.
+	// 2. Start FakeHost advertising all 19 Edge Forms 1.0.0.
 	host := testkit.NewFakeHost(t,
 		testkit.WithToken(bearerToken),
 		testkit.WithName("Edge E2E FakeHost"),
@@ -60,6 +62,14 @@ func TestOpenTofuEndToEndAll18EdgeFormsWriteOnlyRotationImportAndDestroy(t *test
 					"hostname": h,
 					"url":      "https://" + h + "/",
 				}, nil
+			case edgev1.ContainerServiceURL:
+				ingress, _ := spec["ingress"].(string)
+				if ingress == "public" {
+					return map[string]any{"exists": true, "ready": true, "ingress": "public"}, map[string]any{
+						"url": "https://" + name + ".apps.e2e.example",
+					}, nil
+				}
+				return map[string]any{"exists": true, "ready": true, "ingress": "private"}, map[string]any{}, nil
 			default:
 				return map[string]any{"status": "ready"}, map[string]any{"uid": uid}, nil
 			}
@@ -69,6 +79,7 @@ func TestOpenTofuEndToEndAll18EdgeFormsWriteOnlyRotationImportAndDestroy(t *test
 	mutableForms := map[string]bool{
 		edgev1.AtLeastOnceQueueURL:  true,
 		edgev1.ContainerURL:         true,
+		edgev1.ContainerServiceURL:  true,
 		edgev1.QueueConsumerURL:     true,
 		edgev1.WorkerCronTriggerURL: true,
 		edgev1.WorkerDeploymentURL:  true,
@@ -126,6 +137,9 @@ func TestOpenTofuEndToEndAll18EdgeFormsWriteOnlyRotationImportAndDestroy(t *test
 		workerSecret string
 		ctrVer       string
 		ctrSecret    string
+		svcVer       string
+		svcSecret    string
+		svcMaxInst   int
 		varsJSON     string
 		customHost   string
 		cronExpr     string
@@ -346,6 +360,41 @@ resource "edge_worker_custom_domain" "api" {
   }
 }
 
+# 19. edge_container_service (public with Write-Only secrets rotated in place + private minimal default)
+resource "edge_container_service" "public_api" {
+  name = "e2e-public-svc"
+  spec = {
+    image       = "ghcr.io/example/service@sha256:5555555555555555555555555555555555555555555555555555555555555555"
+    port        = 8080
+    health_path = "/healthz"
+    environment = {
+      NODE_ENV = "production"
+    }
+    required_sensitive_vars = ["SERVICE_SECRET"]
+    ingress                 = "public"
+    outbound_internet       = true
+    scale = {
+      min_instances           = 0
+      max_instances           = %d
+      concurrency             = 16
+      request_timeout_seconds = 300
+    }
+  }
+  private_inputs_wo = {
+    SERVICE_SECRET = %q
+  }
+  private_inputs_wo_version = %q
+}
+
+resource "edge_container_service" "private_worker" {
+  name = "e2e-private-svc"
+  spec = {
+    image       = "ghcr.io/example/internal@sha256:6666666666666666666666666666666666666666666666666666666666666666"
+    port        = 8080
+    health_path = "/healthz"
+  }
+}
+
 output "worker_id"              { value = edge_module_worker.api.id }
 output "worker_version_id"      { value = edge_worker_version.v1.id }
 output "container_id"           { value = edge_container.backend.id }
@@ -358,7 +407,12 @@ output "endpoint_url"           { value = edge_worker_endpoint.api.url }
 output "custom_domain_id"       { value = edge_worker_custom_domain.api.id }
 output "custom_domain_hostname" { value = edge_worker_custom_domain.api.hostname }
 output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
-`, p.ctrSecret, p.ctrVer, p.varsJSON, p.workerSecret, p.workerVer, p.cronExpr, p.customHost)
+output "public_svc_id"          { value = edge_container_service.public_api.id }
+output "public_svc_generation"  { value = edge_container_service.public_api.generation }
+output "public_svc_url"         { value = edge_container_service.public_api.url }
+output "private_svc_id"         { value = edge_container_service.private_worker.id }
+output "private_svc_url"        { value = edge_container_service.private_worker.url }
+`, p.ctrSecret, p.ctrVer, p.varsJSON, p.workerSecret, p.workerVer, p.cronExpr, p.customHost, p.svcMaxInst, p.svcSecret, p.svcVer)
 	}
 
 	mainTF := filepath.Join(workDir, "main.tf")
@@ -367,6 +421,9 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 		workerSecret: workerSecretV1,
 		ctrVer:       "1",
 		ctrSecret:    ctrSecretV1,
+		svcVer:       "1",
+		svcSecret:    svcSecretV1,
+		svcMaxInst:   2,
 		varsJSON:     `{"Z_FLAG": true, "A_COUNT": 1}`,
 		customHost:   "API.Example.COM.",
 		cronExpr:     "0 3 * * *",
@@ -408,8 +465,14 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 		outs1["custom_domain_url"] != "https://api.example.com/" {
 		t.Fatalf("unexpected custom domain outputs: %+v", outs1)
 	}
+	if outs1["public_svc_url"] != "https://e2e-public-svc.apps.e2e.example" {
+		t.Fatalf("unexpected public_svc_url output: %+v", outs1["public_svc_url"])
+	}
+	if outs1["private_svc_url"] != nil {
+		t.Fatalf("expected nil private_svc_url, got: %#v", outs1["private_svc_url"])
+	}
 
-	// Verify all 18 Form URLs were actually created on the FakeHost!
+	// Verify all 19 Form URLs were actually created on the FakeHost!
 	createdForms := map[string]bool{}
 	for _, r := range host.Resources() {
 		createdForms[r.Form] = true
@@ -422,6 +485,8 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 
 	workerVerIDv1 := outs1["worker_version_id"].(string)
 	ctrIDv1 := outs1["container_id"].(string)
+	svcIDv1 := outs1["public_svc_id"].(string)
+	privateSvcID := outs1["private_svc_id"].(string)
 	cronIDv1 := outs1["cron_id"].(string)
 
 	// Verify FakeHost received exact v1 Write-Only secrets!
@@ -430,6 +495,9 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 	}
 	if got, ok := host.LastPrivateInputs(ctrIDv1); !ok || got["DB_PASSWORD"] != ctrSecretV1 {
 		t.Fatalf("FakeHost container v1 secrets = %+v (%v)", got, ok)
+	}
+	if got, ok := host.LastPrivateInputs(svcIDv1); !ok || got["SERVICE_SECRET"] != svcSecretV1 {
+		t.Fatalf("FakeHost container_service v1 secrets = %+v (%v)", got, ok)
 	}
 
 	// Verify terraform.tfstate NEVER contains any secret and private_inputs_wo is always null!
@@ -465,7 +533,7 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 			}
 		}
 	}
-	assertCleanState(workDir, "after initial apply", workerSecretV1, ctrSecretV1)
+	assertCleanState(workDir, "after initial apply", workerSecretV1, ctrSecretV1, svcSecretV1)
 
 	// 5. Verify zero drift with `tofu plan -detailed-exitcode` (exit 0).
 	if out, code := runTofuIn(workDir, "plan", "-detailed-exitcode", "-no-color"); code != 0 {
@@ -483,13 +551,16 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 		t.Fatalf("expected zero drift on semantically equivalent vars_json & hostname, got exit %d:\n%s", code, out)
 	}
 
-	// 7. Rotate private_inputs_wo_version on BOTH edge_worker_version (replace!) and edge_container (in-place!),
-	//    and update edge_worker_cron_trigger.spec.cron in place!
+	// 7. Rotate private_inputs_wo_version on edge_worker_version (replace!), edge_container (in-place!),
+	//    and edge_container_service (in-place with scale update!), plus update edge_worker_cron_trigger.spec.cron in place!
 	p2 := pSemantic
 	p2.workerVer = "2"
 	p2.workerSecret = workerSecretV2
 	p2.ctrVer = "2"
 	p2.ctrSecret = ctrSecretV2
+	p2.svcVer = "2"
+	p2.svcSecret = svcSecretV2
+	p2.svcMaxInst = 5
 	p2.cronExpr = "15 4 * * *"
 	if err := os.WriteFile(mainTF, []byte(renderFullStack(p2)), 0o600); err != nil {
 		t.Fatal(err)
@@ -529,6 +600,10 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 	if got := actionsByAddr["edge_container.backend"]; !slices.Equal(got, []string{"update"}) {
 		t.Fatalf("edge_container.backend rotation actions = %v, want [update]", got)
 	}
+	// edge_container_service MUST update in place!
+	if got := actionsByAddr["edge_container_service.public_api"]; !slices.Equal(got, []string{"update"}) {
+		t.Fatalf("edge_container_service.public_api rotation actions = %v, want [update]", got)
+	}
 	// edge_worker_cron_trigger MUST update in place!
 	if got := actionsByAddr["edge_worker_cron_trigger.nightly"]; !slices.Equal(got, []string{"update"}) {
 		t.Fatalf("edge_worker_cron_trigger.nightly actions = %v, want [update]", got)
@@ -547,6 +622,8 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 	workerVerIDv2 := outs2["worker_version_id"].(string)
 	ctrIDv2 := outs2["container_id"].(string)
 	ctrGen2 := outs2["container_generation"].(float64)
+	svcIDv2 := outs2["public_svc_id"].(string)
+	svcGen2 := outs2["public_svc_generation"].(float64)
 	cronIDv2 := outs2["cron_id"].(string)
 	cronGen2 := outs2["cron_generation"].(float64)
 
@@ -555,6 +632,12 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 	}
 	if ctrIDv2 != ctrIDv1 || ctrGen2 != 2 {
 		t.Fatalf("edge_container was not updated in place: id=%q (want %q) gen=%v (want 2)", ctrIDv2, ctrIDv1, ctrGen2)
+	}
+	if svcIDv2 != svcIDv1 || svcGen2 != 2 {
+		t.Fatalf("edge_container_service was not updated in place: id=%q (want %q) gen=%v (want 2)", svcIDv2, svcIDv1, svcGen2)
+	}
+	if outs2["public_svc_url"] != "https://e2e-public-svc.apps.e2e.example" {
+		t.Fatalf("public_svc_url changed unexpectedly after in-place update: %+v", outs2["public_svc_url"])
 	}
 	if cronIDv2 != cronIDv1 || cronGen2 != 2 {
 		t.Fatalf("edge_worker_cron_trigger was not updated in place: id=%q (want %q) gen=%v (want 2)", cronIDv2, cronIDv1, cronGen2)
@@ -565,8 +648,11 @@ output "custom_domain_url"      { value = edge_worker_custom_domain.api.url }
 	if got, ok := host.LastPrivateInputs(ctrIDv2); !ok || got["DB_PASSWORD"] != ctrSecretV2 {
 		t.Fatalf("FakeHost container v2 secrets = %+v (%v)", got, ok)
 	}
+	if got, ok := host.LastPrivateInputs(svcIDv2); !ok || got["SERVICE_SECRET"] != svcSecretV2 {
+		t.Fatalf("FakeHost container_service v2 secrets = %+v (%v)", got, ok)
+	}
 
-	assertCleanState(workDir, "after rotation", workerSecretV1, workerSecretV2, ctrSecretV1, ctrSecretV2)
+	assertCleanState(workDir, "after rotation", workerSecretV1, workerSecretV2, ctrSecretV1, ctrSecretV2, svcSecretV1, svcSecretV2)
 
 	// Verify zero drift again after rotation!
 	if out, code := runTofuIn(workDir, "plan", "-detailed-exitcode", "-no-color"); code != 0 {
@@ -618,6 +704,36 @@ resource "edge_container" "backend" {
     outbound_internet       = false
   }
 }
+
+resource "edge_container_service" "public_api" {
+  name = "e2e-public-svc"
+  spec = {
+    image       = "ghcr.io/example/service@sha256:5555555555555555555555555555555555555555555555555555555555555555"
+    port        = 8080
+    health_path = "/healthz"
+    environment = {
+      NODE_ENV = "production"
+    }
+    required_sensitive_vars = ["SERVICE_SECRET"]
+    ingress                 = "public"
+    outbound_internet       = true
+    scale = {
+      min_instances           = 0
+      max_instances           = 5
+      concurrency             = 16
+      request_timeout_seconds = 300
+    }
+  }
+}
+
+resource "edge_container_service" "private_worker" {
+  name = "e2e-private-svc"
+  spec = {
+    image       = "ghcr.io/example/internal@sha256:6666666666666666666666666666666666666666666666666666666666666666"
+    port        = 8080
+    health_path = "/healthz"
+  }
+}
 `
 	if err := os.WriteFile(filepath.Join(importDir, "main.tf"), []byte(importHCL), 0o600); err != nil {
 		t.Fatal(err)
@@ -628,13 +744,15 @@ resource "edge_container" "backend" {
 		{"edge_worker_endpoint.api", outs2["endpoint_id"].(string)},
 		{"edge_worker_custom_domain.api", outs2["custom_domain_id"].(string)},
 		{"edge_container.backend", ctrIDv2},
+		{"edge_container_service.public_api", svcIDv2},
+		{"edge_container_service.private_worker", privateSvcID},
 	}
 	for _, imp := range imports {
 		if out, code := runTofuIn(importDir, "import", "-no-color", imp[0], imp[1]); code != 0 {
 			t.Fatalf("tofu import %s %s failed (exit %d):\n%s", imp[0], imp[1], code, out)
 		}
 	}
-	assertCleanState(importDir, "after pure-UID import", workerSecretV1, workerSecretV2, ctrSecretV1, ctrSecretV2)
+	assertCleanState(importDir, "after pure-UID import", workerSecretV1, workerSecretV2, ctrSecretV1, ctrSecretV2, svcSecretV1, svcSecretV2)
 	if out, code := runTofuIn(importDir, "plan", "-detailed-exitcode", "-no-color"); code != 0 {
 		t.Fatalf("expected zero drift after pure-UID import (exit 0), got exit %d:\n%s", code, out)
 	}

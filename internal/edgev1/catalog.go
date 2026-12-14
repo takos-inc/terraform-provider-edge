@@ -30,6 +30,7 @@ const (
 	StaticAssetBundleURL          = formBase + "StaticAssetBundle" + formV1
 	WorkerCustomDomainURL         = formBase + "WorkerCustomDomain" + formV1
 	ContainerURL                  = formBase + "Container" + formV1
+	ContainerServiceURL           = formBase + "ContainerService" + formV1
 
 	WorkerRequestsMeterURL                   = meterBase + "worker-requests" + meterV1
 	WorkerCPUMSMeterURL                      = meterBase + "worker-cpu-ms" + meterV1
@@ -60,6 +61,7 @@ var forms = [...]struct{ kind, url, terraformType string }{
 	{"ActorNamespace", ActorNamespaceURL, "edge_actor_namespace"},
 	{"AtLeastOnceQueue", AtLeastOnceQueueURL, "edge_at_least_once_queue"},
 	{"Container", ContainerURL, "edge_container"},
+	{"ContainerService", ContainerServiceURL, "edge_container_service"},
 	{"DurableWorkflow", DurableWorkflowURL, "edge_durable_workflow"},
 	{"EdgeKVNamespace", EdgeKVNamespaceURL, "edge_kv_namespace"},
 	{"ModuleWorker", ModuleWorkerURL, "edge_module_worker"},

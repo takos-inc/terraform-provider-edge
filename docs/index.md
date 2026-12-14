@@ -1,15 +1,15 @@
 ---
 page_title: "Edge Provider"
 description: |-
-  Manage all 18 Takoform Edge Forms 1.0.0 (edge.forms.takoform.com) on any compatible Takoform v1 (takoform.com/v1) Host with OpenTofu or Terraform.
+  Manage all 19 Takoform Edge Forms 1.0.0 (edge.forms.takoform.com) on any compatible Takoform v1 (takoform.com/v1) Host with OpenTofu or Terraform.
 ---
 
 # Edge Provider
 
-The `edge` provider (`takos-inc/edge`, latest `v1.0.1` on
+The `edge` provider (`takos-inc/edge`, published on
 [Terraform Registry](https://registry.terraform.io/providers/takos-inc/edge/latest)
 and [OpenTofu Registry](https://search.opentofu.org/provider/takos-inc/edge/latest))
-provides typed OpenTofu and Terraform resources for all **18 frozen Edge Forms `1.0.0`**
+provides typed OpenTofu and Terraform resources for all **19 Edge Forms `1.0.0`**
 (`https://edge.forms.takoform.com/forms/<Kind>/1.0.0/`) against any compatible
 **Takoform v1** (`takoform.com/v1`) Host over Plugin Protocol v6.
 
@@ -195,8 +195,9 @@ provider "edge" {
 
 ## Write-Only `private_inputs_wo` (Secrets)
 
-[`edge_worker_version`](resources/worker_version.md) and
-[`edge_container`](resources/container.md) deliver runtime secrets using
+[`edge_worker_version`](resources/worker_version.md),
+[`edge_container`](resources/container.md), and
+[`edge_container_service`](resources/container_service.md) deliver runtime secrets using
 OpenTofu/Terraform 1.11+ **Write-Only** attributes:
 
 1. Declare only secret **names** in `spec.required_sensitive_vars` (uppercase
@@ -212,8 +213,9 @@ OpenTofu/Terraform 1.11+ **Write-Only** attributes:
    - On `edge_worker_version`, bumping `private_inputs_wo_version` forces
      replacement (use `lifecycle { create_before_destroy = true }` for
      zero-downtime swaps).
-   - On `edge_container`, bumping `private_inputs_wo_version` updates secrets
-     **in place** without replacing the Container.
+   - On `edge_container` and `edge_container_service`, bumping
+     `private_inputs_wo_version` updates secrets **in place** without replacing
+     the resource.
 
 ```hcl
 variable "db_url" {
@@ -255,7 +257,7 @@ exposes optional, computed `offering_id`, `offering_revision`, and
 - Changes to billing attributes apply **in place** via
   `POST {root}/resources/{uid}/billing`.
 
-## Resources (18 Edge Forms `1.0.0`)
+## Resources (19 Edge Forms `1.0.0`)
 
 | Resource | Exact Form URL | Update Behavior |
 | --- | --- | --- |
@@ -277,6 +279,7 @@ exposes optional, computed `offering_id`, `offering_revision`, and
 | [`edge_actor_namespace`](resources/actor_namespace.md) | `https://edge.forms.takoform.com/forms/ActorNamespace/1.0.0/` | Immutable spec (forces replace) |
 | [`edge_durable_workflow`](resources/durable_workflow.md) | `https://edge.forms.takoform.com/forms/DurableWorkflow/1.0.0/` | Immutable spec (forces replace) |
 | [`edge_container`](resources/container.md) | `https://edge.forms.takoform.com/forms/Container/1.0.0/` | Spec & `private_inputs_wo` mutable in place |
+| [`edge_container_service`](resources/container_service.md) | `https://edge.forms.takoform.com/forms/ContainerService/1.0.0/` | Standalone serverless OCI HTTP service; spec & `private_inputs_wo` mutable in place; outputs `url` for public ingress |
 
 ## Importing Existing Resources
 

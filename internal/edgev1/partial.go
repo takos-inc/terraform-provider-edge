@@ -50,6 +50,8 @@ func ValidatePartialSpec(formURL string, spec map[string]any) error {
 		return validatePartialQueueConsumerSpec(spec)
 	case ContainerURL:
 		return validatePartialContainerSpec(spec)
+	case ContainerServiceURL:
+		return validatePartialContainerServiceSpec(spec)
 	default:
 		return fmt.Errorf("missing spec normalizer for %s", formURL)
 	}

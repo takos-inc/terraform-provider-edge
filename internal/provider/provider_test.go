@@ -21,7 +21,7 @@ import (
 	"github.com/takos-inc/terraform-provider-edge/internal/edgev1"
 )
 
-func TestProviderSurfaceIsExact18EdgeForms(t *testing.T) {
+func TestProviderSurfaceIsExact19EdgeForms(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -52,8 +52,8 @@ func TestProviderSurfaceIsExact18EdgeForms(t *testing.T) {
 	}
 
 	resources := p.Resources(ctx)
-	if len(resources) != 18 {
-		t.Fatalf("Resources count = %d, want 18", len(resources))
+	if len(resources) != 19 {
+		t.Fatalf("Resources count = %d, want 19", len(resources))
 	}
 
 	wantTypes := map[string]bool{
@@ -75,6 +75,7 @@ func TestProviderSurfaceIsExact18EdgeForms(t *testing.T) {
 		"edge_actor_namespace":              true,
 		"edge_durable_workflow":             true,
 		"edge_container":                    true,
+		"edge_container_service":            true,
 	}
 	emptySpecTypes := map[string]bool{
 		"edge_module_worker":   true,
@@ -83,12 +84,16 @@ func TestProviderSurfaceIsExact18EdgeForms(t *testing.T) {
 		"edge_sqlite_database": true,
 	}
 	privateInputTypes := map[string]bool{
-		"edge_worker_version": true,
-		"edge_container":      true,
+		"edge_worker_version":    true,
+		"edge_container":         true,
+		"edge_container_service": true,
 	}
 	addressOutputTypes := map[string]bool{
 		"edge_worker_endpoint":      true,
 		"edge_worker_custom_domain": true,
+	}
+	urlOnlyOutputTypes := map[string]bool{
+		"edge_container_service": true,
 	}
 
 	seen := map[string]bool{}
@@ -146,6 +151,10 @@ func TestProviderSurfaceIsExact18EdgeForms(t *testing.T) {
 			if !hasHostname || !hasURL {
 				t.Errorf("%s missing derived hostname/url outputs", typeName)
 			}
+		} else if urlOnlyOutputTypes[typeName] {
+			if hasHostname || !hasURL {
+				t.Errorf("%s should expose derived url output without hostname", typeName)
+			}
 		} else if hasHostname || hasURL {
 			t.Errorf("%s should not expose derived hostname/url outputs", typeName)
 		}
@@ -182,7 +191,7 @@ func TestProviderSurfaceIsExact18EdgeForms(t *testing.T) {
 	}
 }
 
-func TestAll18FormsWireRoundTripPartialValidationAndReplaceSemantics(t *testing.T) {
+func TestAll19FormsWireRoundTripPartialValidationAndReplaceSemantics(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -254,6 +263,21 @@ func TestAll18FormsWireRoundTripPartialValidationAndReplaceSemantics(t *testing.
 			"environment":           map[string]any{"LOG_LEVEL": "debug"},
 			"requiredSensitiveVars": []any{"DB_URL", "API_KEY"},
 			"outboundInternet":      true,
+		},
+		edgev1.ContainerServiceURL: {
+			"image":                 "ghcr.io/example/backend@sha256:" + digest,
+			"port":                  8080,
+			"healthPath":            "/healthz",
+			"environment":           map[string]any{"NODE_ENV": "production", "LOG_LEVEL": "info"},
+			"requiredSensitiveVars": []any{"SESSION_SECRET", "DATABASE_URL"},
+			"ingress":               "public",
+			"outboundInternet":      true,
+			"scale": map[string]any{
+				"minInstances":          0,
+				"maxInstances":          4,
+				"concurrency":           16,
+				"requestTimeoutSeconds": 300,
+			},
 		},
 		edgev1.WorkerVersionURL: {
 			"worker":                ref("worker-1"),
@@ -385,6 +409,57 @@ func TestValidatePartialWithUnknownReferences(t *testing.T) {
 	if err := domainForm.ValidatePartial(ctx, badDomainObj); err == nil {
 		t.Fatalf("ValidatePartial accepted IPv4 literal hostname")
 	}
+
+	// ContainerService: valid scale with unknown image passes; invalid scale fails.
+	svcForm := formBySuffix["container_service"]
+	svcAttrs := svcForm.SpecAttributes()
+	scaleAttrTypes := svcAttrs["scale"].GetType().(types.ObjectType).AttrTypes
+	svcAttrTypes := map[string]attr.Type{
+		"image":                   svcAttrs["image"].GetType(),
+		"port":                    svcAttrs["port"].GetType(),
+		"health_path":             svcAttrs["health_path"].GetType(),
+		"environment":             svcAttrs["environment"].GetType(),
+		"required_sensitive_vars": svcAttrs["required_sensitive_vars"].GetType(),
+		"ingress":                 svcAttrs["ingress"].GetType(),
+		"outbound_internet":       svcAttrs["outbound_internet"].GetType(),
+		"scale":                   svcAttrs["scale"].GetType(),
+	}
+	validSvcObj := types.ObjectValueMust(svcAttrTypes, map[string]attr.Value{
+		"image":                   types.StringUnknown(),
+		"port":                    types.Int64Value(8080),
+		"health_path":             types.StringValue("/healthz"),
+		"environment":             types.MapValueMust(types.StringType, map[string]attr.Value{"API_URL": types.StringUnknown()}),
+		"required_sensitive_vars": types.SetValueMust(types.StringType, []attr.Value{types.StringValue("DATABASE_URL")}),
+		"ingress":                 types.StringValue("public"),
+		"outbound_internet":       types.BoolValue(true),
+		"scale": types.ObjectValueMust(scaleAttrTypes, map[string]attr.Value{
+			"min_instances":           types.Int64Value(0),
+			"max_instances":           types.Int64Unknown(),
+			"concurrency":             types.Int64Value(8),
+			"request_timeout_seconds": types.Int64Value(300),
+		}),
+	})
+	if err := svcForm.ValidatePartial(ctx, validSvcObj); err != nil {
+		t.Fatalf("ValidatePartial rejected valid ContainerService with unknown image/max_instances: %v", err)
+	}
+	badSvcObj := types.ObjectValueMust(svcAttrTypes, map[string]attr.Value{
+		"image":                   types.StringUnknown(),
+		"port":                    types.Int64Value(8080),
+		"health_path":             types.StringValue("/healthz"),
+		"environment":             types.MapValueMust(types.StringType, map[string]attr.Value{}),
+		"required_sensitive_vars": types.SetValueMust(types.StringType, []attr.Value{}),
+		"ingress":                 types.StringValue("public"),
+		"outbound_internet":       types.BoolValue(false),
+		"scale": types.ObjectValueMust(scaleAttrTypes, map[string]attr.Value{
+			"min_instances":           types.Int64Value(5),
+			"max_instances":           types.Int64Value(2),
+			"concurrency":             types.Int64Value(8),
+			"request_timeout_seconds": types.Int64Value(300),
+		}),
+	})
+	if err := svcForm.ValidatePartial(ctx, badSvcObj); err == nil {
+		t.Fatalf("ValidatePartial accepted ContainerService with min_instances > max_instances")
+	}
 }
 
 func TestDerivedAddressOutputsValidationAndExtraction(t *testing.T) {
@@ -451,6 +526,110 @@ func TestDerivedAddressOutputsValidationAndExtraction(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDerivedContainerServiceURLOutputValidationAndExtraction(t *testing.T) {
+	t.Parallel()
+
+	var form tfprovider.TypedForm
+	for _, f := range edgeForms() {
+		if f.TypeSuffix() == "container_service" {
+			form = f
+			break
+		}
+	}
+	if form == nil {
+		t.Fatal("missing container_service form")
+	}
+	outputs := form.DerivedOutputs()
+	if len(outputs) != 1 || outputs[0].Name != "url" {
+		t.Fatalf("DerivedOutputs = %+v, want single url output", outputs)
+	}
+	urlOut := outputs[0]
+
+	// Private service with empty output -> valid, extracts null.
+	privateRes := hostv1.Resource{
+		Spec:      map[string]any{"ingress": "private"},
+		Confirmed: &hostv1.ConfirmedState{Generation: 1, Spec: map[string]any{"ingress": "private"}},
+		Output:    map[string]any{},
+	}
+	if err := urlOut.Validate(privateRes); err != nil {
+		t.Fatalf("Validate(private empty) error: %v", err)
+	}
+	if !urlOut.Extract(privateRes).IsNull() {
+		t.Errorf("Extract(private empty) should be null")
+	}
+
+	// Unconfirmed public service with empty output -> valid, extracts null.
+	unconfirmedPublicRes := hostv1.Resource{
+		Spec:   map[string]any{"ingress": "public"},
+		Output: map[string]any{},
+	}
+	if err := urlOut.Validate(unconfirmedPublicRes); err != nil {
+		t.Fatalf("Validate(unconfirmed public empty) error: %v", err)
+	}
+	if !urlOut.Extract(unconfirmedPublicRes).IsNull() {
+		t.Errorf("Extract(unconfirmed public empty) should be null")
+	}
+
+	// Failed public -> private rollout: desired spec is private, but confirmed spec is still public and serving URL.
+	failedPublicToPrivate := hostv1.Resource{
+		Spec:      map[string]any{"ingress": "private"},
+		Confirmed: &hostv1.ConfirmedState{Generation: 1, Spec: map[string]any{"ingress": "public"}},
+		Output:    map[string]any{"url": "https://cs-k7p4m2.apps.takos.jp"},
+	}
+	if err := urlOut.Validate(failedPublicToPrivate); err != nil {
+		t.Fatalf("Validate(failed public->private) error: %v", err)
+	}
+	if got := urlOut.Extract(failedPublicToPrivate).(types.String).ValueString(); got != "https://cs-k7p4m2.apps.takos.jp" {
+		t.Fatalf("Extract(failed public->private) = %q", got)
+	}
+
+	// Failed private -> public rollout: desired spec is public, but confirmed spec is still private with empty output.
+	failedPrivateToPublic := hostv1.Resource{
+		Spec:      map[string]any{"ingress": "public"},
+		Confirmed: &hostv1.ConfirmedState{Generation: 1, Spec: map[string]any{"ingress": "private"}},
+		Output:    map[string]any{},
+	}
+	if err := urlOut.Validate(failedPrivateToPublic); err != nil {
+		t.Fatalf("Validate(failed private->public) error: %v", err)
+	}
+
+	// Public service with canonical HTTPS origin (no trailing slash or trailing slash).
+	for _, rawURL := range []string{"https://cs-k7p4m2.apps.takos.jp", "https://cs-k7p4m2.apps.takos.jp/"} {
+		publicRes := hostv1.Resource{
+			Spec:      map[string]any{"ingress": "public"},
+			Confirmed: &hostv1.ConfirmedState{Generation: 1, Spec: map[string]any{"ingress": "public"}},
+			Output:    map[string]any{"url": rawURL},
+		}
+		if err := urlOut.Validate(publicRes); err != nil {
+			t.Fatalf("Validate(public %q) error: %v", rawURL, err)
+		}
+		got := urlOut.Extract(publicRes).(types.String).ValueString()
+		if got != rawURL {
+			t.Fatalf("Extract(public) = %q, want %q", got, rawURL)
+		}
+	}
+
+	// Invalid outputs MUST be rejected.
+	invalidCases := []hostv1.Resource{
+		{Spec: map[string]any{"ingress": "public"}, Confirmed: &hostv1.ConfirmedState{Generation: 1, Spec: map[string]any{"ingress": "public"}}, Output: map[string]any{}},
+		{Spec: map[string]any{"ingress": "private"}, Confirmed: &hostv1.ConfirmedState{Generation: 1, Spec: map[string]any{"ingress": "private"}}, Output: map[string]any{"url": "https://cs-k7p4m2.apps.takos.jp"}},
+		{Spec: map[string]any{"image": "ghcr.io/a/b@sha256:" + strings.Repeat("a", 64)}, Output: map[string]any{"url": "https://cs-k7p4m2.apps.takos.jp"}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"url": "http://cs-k7p4m2.apps.takos.jp"}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"url": "https://CS-K7P4M2.apps.takos.jp"}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"url": "https://cs-k7p4m2.apps.takos.jp."}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"url": "https://cs-k7p4m2.apps.takos.jp/subpath"}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"url": "https://cs-k7p4m2.apps.takos.jp//"}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"url": "https://127.0.0.1"}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"url": "https://cs-k7p4m2.apps.takos.jp", "nativeUrl": "https://run.app"}},
+		{Spec: map[string]any{"ingress": "public"}, Output: map[string]any{"revisionName": "rev-1"}},
+	}
+	for _, bad := range invalidCases {
+		if err := urlOut.Validate(bad); err == nil {
+			t.Errorf("Validate unexpectedly accepted invalid ContainerService resource %+v", bad)
+		}
 	}
 }
 
@@ -545,9 +724,9 @@ func TestPrivateInputsPolicies(t *testing.T) {
 			if !policy.Supported || !policy.ReplaceOnChange {
 				t.Errorf("WorkerVersion policy = %+v, want Supported=true ReplaceOnChange=true", policy)
 			}
-		case edgev1.ContainerURL:
+		case edgev1.ContainerURL, edgev1.ContainerServiceURL:
 			if !policy.Supported || policy.ReplaceOnChange {
-				t.Errorf("Container policy = %+v, want Supported=true ReplaceOnChange=false", policy)
+				t.Errorf("%s policy = %+v, want Supported=true ReplaceOnChange=false", f.TypeSuffix(), policy)
 			}
 		default:
 			if policy.Supported {
