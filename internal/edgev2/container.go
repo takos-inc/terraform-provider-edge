@@ -135,7 +135,7 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 	}
 
 	diskMb := containerDefaultDiskMB
-	if rawDisk, present := spec["diskMb"]; present && rawDisk != nil {
+	if rawDisk, present := spec["diskMb"]; present {
 		diskMb, err = integer(rawDisk, 256, 20480, "diskMb")
 		if err != nil {
 			return nil, err
@@ -151,14 +151,14 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 		return nil, errors.New("healthCheck.path must be a clean absolute HTTP path starting with '/'")
 	}
 	hcTimeout := containerDefaultHealthTimeoutSeconds
-	if rawT, ok := hcObj["timeoutSeconds"]; ok && rawT != nil {
+	if rawT, ok := hcObj["timeoutSeconds"]; ok {
 		hcTimeout, err = integer(rawT, 1, 30, "healthCheck.timeoutSeconds")
 		if err != nil {
 			return nil, err
 		}
 	}
 	hcStartup := containerDefaultStartupTimeoutSecs
-	if rawS, ok := hcObj["startupTimeoutSeconds"]; ok && rawS != nil {
+	if rawS, ok := hcObj["startupTimeoutSeconds"]; ok {
 		hcStartup, err = integer(rawS, 5, 300, "healthCheck.startupTimeoutSeconds")
 		if err != nil {
 			return nil, err
@@ -172,18 +172,18 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 
 	minInstances := containerDefaultMinInstances
 	maxInstances := containerDefaultMaxInstances
-	if rawScaling, present := spec["scaling"]; present && rawScaling != nil {
+	if rawScaling, present := spec["scaling"]; present {
 		sObj, err := closedObject(rawScaling, "scaling", "minInstances", "maxInstances")
 		if err != nil {
 			return nil, err
 		}
-		if rawMin, ok := sObj["minInstances"]; ok && rawMin != nil {
+		if rawMin, ok := sObj["minInstances"]; ok {
 			minInstances, err = integer(rawMin, 0, 10, "scaling.minInstances")
 			if err != nil {
 				return nil, err
 			}
 		}
-		if rawMax, ok := sObj["maxInstances"]; ok && rawMax != nil {
+		if rawMax, ok := sObj["maxInstances"]; ok {
 			maxInstances, err = integer(rawMax, 1, 100, "scaling.maxInstances")
 			if err != nil {
 				return nil, err
@@ -199,7 +199,7 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 	}
 
 	shutdownGrace := containerDefaultShutdownGraceSeconds
-	if rawGrace, present := spec["shutdownGraceSeconds"]; present && rawGrace != nil {
+	if rawGrace, present := spec["shutdownGraceSeconds"]; present {
 		shutdownGrace, err = integer(rawGrace, 5, 900, "shutdownGraceSeconds")
 		if err != nil {
 			return nil, err
@@ -207,7 +207,7 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 	}
 
 	ephemeralInstance := false
-	if rawEph, present := spec["ephemeralInstance"]; present && rawEph != nil {
+	if rawEph, present := spec["ephemeralInstance"]; present {
 		b, ok := rawEph.(bool)
 		if !ok {
 			return nil, errors.New("ephemeralInstance must be a boolean")
@@ -223,7 +223,7 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 	var normAllowlist []any
 	rawAllowlist, hasAllowlist := spec["egressAllowlist"]
 	if egress == "allowlist" {
-		if !hasAllowlist || rawAllowlist == nil {
+		if !hasAllowlist {
 			return nil, errors.New("egressAllowlist is required when egress is \"allowlist\"")
 		}
 		items, err := array(rawAllowlist, 1, containerMaxEgressAllowlist, "egressAllowlist")
@@ -252,19 +252,19 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 		for i, entry := range entries {
 			normAllowlist[i] = entry
 		}
-	} else if hasAllowlist && rawAllowlist != nil {
+	} else if hasAllowlist {
 		return nil, errors.New("egressAllowlist must be omitted unless egress is \"allowlist\"")
 	}
 
 	usedNames := make(map[string]bool)
 	env := map[string]any{}
-	if rawEnv, present := spec["env"]; present && rawEnv != nil {
+	if rawEnv, present := spec["env"]; present {
 		parsed := objectValue(rawEnv)
 		if parsed == nil || len(parsed) > containerMaxEnvEntries {
 			return nil, fmt.Errorf("env must be a string map of at most %d entries", containerMaxEnvEntries)
 		}
 		for name, rawVal := range parsed {
-			if !containerEnvName.MatchString(name) || reservedSecretPrefix(name) {
+			if !containerEnvName.MatchString(name) {
 				return nil, fmt.Errorf("invalid Container env name %q", name)
 			}
 			val, ok := rawVal.(string)
@@ -310,7 +310,7 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 	if egress == "allowlist" {
 		result["egressAllowlist"] = normAllowlist
 	}
-	if rawReg, present := spec["registryAuthSecret"]; present && rawReg != nil {
+	if rawReg, present := spec["registryAuthSecret"]; present {
 		regName, ok := rawReg.(string)
 		if !ok || !validSecretName(regName) {
 			return nil, errors.New("registryAuthSecret must be an uppercase ASCII secret name without reserved prefixes")
@@ -476,7 +476,7 @@ func validatePartialContainerSpec(spec map[string]any) error {
 			return fmt.Errorf("env must be a string map of at most %d entries", containerMaxEnvEntries)
 		}
 		for name, rawVal := range parsed {
-			if !containerEnvName.MatchString(name) || reservedSecretPrefix(name) {
+			if !containerEnvName.MatchString(name) {
 				return fmt.Errorf("invalid Container env name %q", name)
 			}
 			usedNames[name] = true

@@ -1,8 +1,10 @@
 package edgev2
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -83,6 +85,14 @@ func ValidatePrivateInputs(formURL string, spec map[string]any, inputs map[strin
 	if len(requiredKeys) != len(inputs) {
 		return errors.New(mismatch)
 	}
+	var regAuthKey string
+	if formURL == ContainerURL {
+		if rawReg, present := spec["registryAuthSecret"]; present {
+			regName, _ := rawReg.(string)
+			regAuthKey = regName
+		}
+	}
+
 	for _, name := range requiredKeys {
 		value, ok := inputs[name]
 		if !ok {
@@ -97,6 +107,58 @@ func ValidatePrivateInputs(formURL string, spec map[string]any, inputs map[strin
 		if strings.ContainsRune(value, 0) {
 			return fmt.Errorf("private input %q cannot contain NUL", name)
 		}
+		if name == regAuthKey {
+			if err := validateRegistryAuthSecretJSON(name, value); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// validateRegistryAuthSecretJSON checks that a Container registryAuthSecret value
+// is strict JSON matching {"username":"...","password":"..."} or {"bearer":"..."}
+// with no duplicate or unknown keys. Error messages never echo secret values.
+func validateRegistryAuthSecretJSON(name, raw string) error {
+	invalid := fmt.Errorf("private input %q must be strict JSON formatted as {\"username\":\"...\",\"password\":\"...\"} or {\"bearer\":\"...\"}", name)
+
+	dec := json.NewDecoder(strings.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return invalid
+	}
+	seen := make(map[string]bool, 2)
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return invalid
+		}
+		key, ok := keyTok.(string)
+		if !ok || seen[key] {
+			return invalid
+		}
+		seen[key] = true
+		valTok, err := dec.Token()
+		if err != nil {
+			return invalid
+		}
+		if _, ok := valTok.(string); !ok {
+			return invalid
+		}
+	}
+	endTok, err := dec.Token()
+	if err != nil || endTok != json.Delim('}') {
+		return invalid
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return invalid
+	}
+
+	if len(seen) == 1 && seen["bearer"] {
+		return nil
+	}
+	if len(seen) == 2 && seen["username"] && seen["password"] {
+		return nil
+	}
+	return invalid
 }

@@ -62,7 +62,7 @@ resource "edge_worker" "api" {
 - `name` (String) Immutable Resource name unique within the Principal namespace.
 - `spec` (Object) Desired Worker configuration (at least one of `code` or `assets` required):
   - `compatibility_date` (String, Required) UTC date in `YYYY-MM-DD` format.
-  - `compatibility_flags` (List of String, Optional) Ordered compatibility flags (default `[]`).
+  - `compatibility_flags` (Set of String, Optional) Sorted unique `workerd` compatibility flags (default `[]`).
   - `code` (Object, Optional) `{ manifest = { url, sha256 } }`.
   - `assets` (Object, Optional) `{ manifest = { url, sha256 }, binding, run_worker_first, html_handling, not_found_handling }`.
     `html_handling` accepts `"auto-trailing-slash"` (default), `"drop-trailing-slash"`, `"force-trailing-slash"`, or `"none"`.
@@ -76,14 +76,14 @@ resource "edge_worker" "api" {
 
 - `private_inputs_wo` (Map of String, Write-Only, Sensitive) Secret values delivered on create or when `private_inputs_wo_version` changes.
 - `private_inputs_wo_version` (String) Rotation marker paired with `private_inputs_wo`.
-- `client_reference`, `force`, `offering_id`, `offering_revision`, `allowance_id`.
+- `client_reference`, `force_update`, `offering_id`, `offering_revision`, `allowance_id`.
 
 ### Read-Only
 
 - `id` (String) Host-assigned Resource UID.
 - `hostname` (String) Host-assigned DNS hostname (`output.hostname`).
 - `url` (String) Host-assigned HTTPS URL (`output.url`).
-- `generation`, `phase`, `confirmed_generation`, `observed_at`, `observed_json`, `output_json`, `last_operation`, `created_at`.
+- `generation`, `phase`, `confirmed_generation`, `observed_json`, `output_json`, `last_operation`, `last_error_code`, `last_error_message`.
 
 ## Import
 

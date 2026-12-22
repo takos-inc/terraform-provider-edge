@@ -31,8 +31,8 @@ func TestOpenTofuEndToEndAll11EdgeFormsV2AcyclicDAGRotationImportAndDestroy(t *t
 		workerSecretV2 = "EDGE_V2_WORKER_SECRET_V2_NEVER_IN_STATE"
 		ctrSecretV1    = "EDGE_V2_CONTAINER_SECRET_V1_NEVER_IN_STATE"
 		ctrSecretV2    = "EDGE_V2_CONTAINER_SECRET_V2_NEVER_IN_STATE"
-		regSecretV1    = "EDGE_V2_REGISTRY_AUTH_V1_NEVER_IN_STATE"
-		regSecretV2    = "EDGE_V2_REGISTRY_AUTH_V2_NEVER_IN_STATE"
+		regSecretV1    = `{"username":"robot","password":"EDGE_V2_REGISTRY_AUTH_V1_NEVER_IN_STATE"}`
+		regSecretV2    = `{"bearer":"EDGE_V2_REGISTRY_AUTH_V2_NEVER_IN_STATE"}`
 	)
 
 	binDir := t.TempDir()
@@ -247,7 +247,7 @@ resource "edge_worker" "api" {
   name = "v2-api"
   spec = {
     compatibility_date  = "2026-12-01"
-    compatibility_flags = ["nodejs_compat"]
+    compatibility_flags = ["nodejs_compat", "enable_request_signal"]
     code = {
       manifest = {
         url    = "https://artifacts.example.com/api-v2/worker-manifest.json"
@@ -418,10 +418,16 @@ output "cron_generation"        { value = edge_cron_trigger.nightly.generation }
 		t.Fatalf("expected nil sidecar_url, got %#v", outs1["sidecar_url"])
 	}
 
-	// Verify all 11 Form URLs were created on FakeHost.
+	// Verify all 11 Form URLs were created on FakeHost and Worker compatibilityFlags arrived sorted.
 	createdForms := map[string]bool{}
 	for _, r := range host.Resources() {
 		createdForms[r.Form] = true
+		if r.Form == edgev2.WorkerURL && r.Name == "v2-api" {
+			gotFlags, _ := r.Spec["compatibilityFlags"].([]any)
+			if !slices.Equal(gotFlags, []any{"enable_request_signal", "nodejs_compat"}) {
+				t.Fatalf("FakeHost worker compatibilityFlags = %v, want sorted [enable_request_signal nodejs_compat]", gotFlags)
+			}
+		}
 	}
 	for _, formURL := range edgev2.URLs() {
 		if !createdForms[formURL] {
@@ -453,7 +459,7 @@ output "cron_generation"        { value = edge_cron_trigger.nightly.generation }
 			}
 		}
 	}
-	assertCleanState(workDir, "after initial apply", workerSecretV1, ctrSecretV1, regSecretV1)
+	assertCleanState(workDir, "after initial apply", workerSecretV1, ctrSecretV1, regSecretV1, "EDGE_V2_REGISTRY_AUTH_V1_NEVER_IN_STATE")
 
 	// 2. Zero drift on semantic hostname casing equivalence (`API.Example.COM` -> `api.example.com`).
 	pSemantic := p1
@@ -529,9 +535,9 @@ output "cron_generation"        { value = edge_cron_trigger.nightly.generation }
 	if got, ok := host.LastPrivateInputs(ctrID); !ok || got["DB_PASSWORD"] != ctrSecretV2 || got["REGISTRY_AUTH"] != regSecretV2 {
 		t.Fatalf("FakeHost container v2 secrets = %+v (%v)", got, ok)
 	}
-	assertCleanState(workDir, "after in-place rotation", workerSecretV1, workerSecretV2, ctrSecretV1, ctrSecretV2, regSecretV1, regSecretV2)
+	assertCleanState(workDir, "after in-place rotation", workerSecretV1, workerSecretV2, ctrSecretV1, ctrSecretV2, regSecretV1, regSecretV2, "EDGE_V2_REGISTRY_AUTH_V1_NEVER_IN_STATE", "EDGE_V2_REGISTRY_AUTH_V2_NEVER_IN_STATE")
 
-	// 4. Verify changing Container exposure forces replacement (RC2).
+	// 4. Verify changing Container exposure forces replacement.
 	p3 := p2
 	p3.publicExposure = "private"
 	if err := os.WriteFile(mainTF, []byte(renderFullStack(p3)), 0o600); err != nil {

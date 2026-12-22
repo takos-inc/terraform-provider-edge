@@ -40,7 +40,7 @@ resource "edge_custom_domain" "api" {
 - `id` (String) Host-assigned Resource UID.
 - `hostname` (String) Canonical lowercase hostname (`output.hostname`).
 - `url` (String) Canonical HTTPS URL (`output.url`).
-- `generation`, `phase`, `confirmed_generation`, `observed_at`, `observed_json`, `output_json`, `last_operation`, `created_at`.
+- `generation`, `phase`, `confirmed_generation`, `observed_json`, `output_json`, `last_operation`, `last_error_code`, `last_error_message`.
 
 ## Import
 

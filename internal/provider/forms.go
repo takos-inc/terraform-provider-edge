@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
@@ -252,14 +251,8 @@ func edgeForms() []tfprovider.TypedForm {
 			formURL:     edgev2.WorkerURL,
 			description: "Manages a Worker Resource (" + edgev2.WorkerURL + ") owning deployable ES module code and/or static assets, bindings, Write-Only secrets, and a Host-assigned HTTPS endpoint.",
 			specAttrs: map[string]schema.Attribute{
-				"compatibility_date": tfprovider.StringAttr(true, "Runtime compatibility date in YYYY-MM-DD (UTC) format. Updated in place."),
-				"compatibility_flags": schema.ListAttribute{
-					Optional:    true,
-					Computed:    true,
-					ElementType: types.StringType,
-					Default:     listdefault.StaticValue(types.ListValueMust(types.StringType, []attr.Value{})),
-					Description: "Optional ordered list of runtime compatibility flags (for example [\"nodejs_compat\"]). Updated in place.",
-				},
+				"compatibility_date":  tfprovider.StringAttr(true, "Runtime compatibility date in YYYY-MM-DD (UTC) format. Updated in place."),
+				"compatibility_flags": tfprovider.SetAttr(false, true, "Optional set of runtime compatibility flags (for example [\"nodejs_compat\"]). Normalized in sorted unique order. Updated in place."),
 				"code": schema.SingleNestedAttribute{
 					Optional:    true,
 					Description: "Optional ES module bundle manifest. At least one of code or assets must be set. Updated in place.",
@@ -526,7 +519,7 @@ func edgeForms() []tfprovider.TypedForm {
 					Description: "Public non-secret environment variables (at most 128 keys, each value at most 5120 UTF-8 bytes; distinct from required_secrets and registry_auth_secret). Updated in place.",
 				},
 				"required_secrets":     tfprovider.SetAttr(false, true, "Names of runtime secrets supplied via private_inputs_wo (uppercase ASCII identifiers without TAKOFORM_ or CLOUDFLARE_ prefix, at most 64 names). Updated in place."),
-				"registry_auth_secret": tfprovider.StringAttr(false, "Optional secret name in private_inputs_wo carrying private OCI registry authentication (distinct from env and required_secrets). Updated in place."),
+				"registry_auth_secret": tfprovider.StringAttr(false, "Optional secret name in private_inputs_wo carrying private OCI registry authentication as UTF-8 JSON ({\"username\":\"...\",\"password\":\"...\"} or {\"bearer\":\"...\"}); distinct from env and required_secrets. Updated in place."),
 			},
 			privateInputs: tfprovider.PrivateInputsPolicy{
 				Supported:       true,

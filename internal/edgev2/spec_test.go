@@ -58,7 +58,7 @@ func TestWorkerNormalizationValidationAndReferences(t *testing.T) {
 
 	spec := map[string]any{
 		"compatibilityDate":  "2026-12-01",
-		"compatibilityFlags": []any{"nodejs_compat"},
+		"compatibilityFlags": []any{"nodejs_compat", "enable_request_signal"},
 		"code":               map[string]any{"manifest": manifest},
 		"assets": map[string]any{
 			"manifest":         manifest,
@@ -83,6 +83,9 @@ func TestWorkerNormalizationValidationAndReferences(t *testing.T) {
 	norm, err := NormalizeSpec(WorkerURL, spec)
 	if err != nil {
 		t.Fatalf("NormalizeSpec(Worker) failed: %v", err)
+	}
+	if got := norm["compatibilityFlags"].([]any); !slices.Equal(got, []any{"enable_request_signal", "nodejs_compat"}) {
+		t.Fatalf("compatibilityFlags not sorted: %v", got)
 	}
 	if got := norm["requiredSecrets"].([]any); !slices.Equal(got, []any{"A_SECRET", "Z_SECRET"}) {
 		t.Fatalf("requiredSecrets not sorted: %v", got)
@@ -111,6 +114,48 @@ func TestWorkerNormalizationValidationAndReferences(t *testing.T) {
 	assetsOut := normStatic["assets"].(map[string]any)
 	if assetsOut["htmlHandling"] != "auto-trailing-slash" || assetsOut["runWorkerFirst"] != false {
 		t.Fatalf("static Worker defaults unexpected: %+v", assetsOut)
+	}
+
+	// Empty bindings object and empty binding categories are omitted during normalization.
+	normEmptyBindings, err := NormalizeSpec(WorkerURL, map[string]any{
+		"compatibilityDate": "2026-12-01",
+		"assets":            map[string]any{"manifest": manifest},
+		"bindings":          map[string]any{"kv": map[string]any{}},
+	})
+	if err != nil {
+		t.Fatalf("static Worker with empty bindings failed: %v", err)
+	}
+	if _, hasBindings := normEmptyBindings["bindings"]; hasBindings {
+		t.Fatalf("empty bindings should be omitted from normalized Worker spec: %+v", normEmptyBindings)
+	}
+
+	// Unexpected null values on optional wire fields must be rejected.
+	nullSpecs := []struct {
+		formURL string
+		spec    map[string]any
+	}{
+		{SQLiteDatabaseURL, map[string]any{"locationHint": nil}},
+		{ObjectBucketURL, map[string]any{"locationHint": nil}},
+		{SQLiteMigrationURL, map[string]any{"database": ref("db-1"), "manifest": manifest, "ledgerTable": nil}},
+		{CustomDomainURL, map[string]any{"hostname": "api.example.com", "target": ref("wrk-1"), "tlsMinVersion": nil}},
+		{QueueURL, map[string]any{"messageRetentionSeconds": nil}},
+		{QueueConsumerURL, map[string]any{"queue": ref("q-1"), "worker": ref("wrk-1"), "deadLetterQueue": nil}},
+		{QueueConsumerURL, map[string]any{"queue": ref("q-1"), "worker": ref("wrk-1"), "maxRetries": nil}},
+		{QueueConsumerURL, map[string]any{"queue": ref("q-1"), "worker": ref("wrk-1"), "maxConcurrency": nil}},
+		{WorkerURL, map[string]any{"compatibilityDate": "2026-12-01", "code": nil, "assets": map[string]any{"manifest": manifest}}},
+		{WorkerURL, map[string]any{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "assets": nil}},
+		{WorkerURL, map[string]any{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "assets": map[string]any{"manifest": manifest, "binding": nil}}},
+		{WorkerURL, map[string]any{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "vars": nil}},
+		{WorkerURL, map[string]any{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "bindings": nil}},
+		{WorkerURL, map[string]any{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "bindings": map[string]any{"kv": nil}}},
+	}
+	for i, tc := range nullSpecs {
+		if _, err := NormalizeSpec(tc.formURL, tc.spec); err == nil {
+			t.Errorf("nullSpecs[%d] (%s) unexpectedly passed NormalizeSpec: %+v", i, tc.formURL, tc.spec)
+		}
+		if err := ValidatePartialSpec(tc.formURL, tc.spec); err == nil {
+			t.Errorf("nullSpecs[%d] (%s) unexpectedly passed ValidatePartialSpec: %+v", i, tc.formURL, tc.spec)
+		}
 	}
 
 	// Negative Worker cases.
@@ -268,9 +313,39 @@ func TestPrivateInputsFullReplacementAndCollisions(t *testing.T) {
 	}
 	if err := ValidatePrivateInputs(ContainerURL, ctrSpec, map[string]string{
 		"DB_PASSWORD": "pw",
-		"DOCKER_AUTH": "auth",
+		"DOCKER_AUTH": `{"username":"robot","password":"secret-password"}`,
 	}); err != nil {
-		t.Fatalf("ValidatePrivateInputs(Container) failed: %v", err)
+		t.Fatalf("ValidatePrivateInputs(Container username/password) failed: %v", err)
+	}
+	if err := ValidatePrivateInputs(ContainerURL, ctrSpec, map[string]string{
+		"DB_PASSWORD": "pw",
+		"DOCKER_AUTH": `{"bearer":"tok-123"}`,
+	}); err != nil {
+		t.Fatalf("ValidatePrivateInputs(Container bearer) failed: %v", err)
+	}
+	badRegPayloads := []string{
+		"plain-secret-must-not-echo",
+		`{}`,
+		`{"username":"only-user"}`,
+		`{"password":"only-pass"}`,
+		`{"bearer":"tok","username":"u"}`,
+		`{"username":"u","password":"p","extra":"x"}`,
+		`{"bearer":123}`,
+		`{"bearer":"a","bearer":"b"}`,
+		`{"bearer":"a"} {}`,
+	}
+	for _, bad := range badRegPayloads {
+		err := ValidatePrivateInputs(ContainerURL, ctrSpec, map[string]string{
+			"DB_PASSWORD": "pw",
+			"DOCKER_AUTH": bad,
+		})
+		if err == nil {
+			t.Errorf("ValidatePrivateInputs(Container) accepted invalid registryAuthSecret %q", bad)
+			continue
+		}
+		if strings.Contains(err.Error(), "plain-secret-must-not-echo") || strings.Contains(err.Error(), "only-user") {
+			t.Errorf("ValidatePrivateInputs error leaked secret payload: %v", err)
+		}
 	}
 	if err := ValidatePrivateInputs(KVNamespaceURL, map[string]any{}, map[string]string{"A": "1"}); err == nil {
 		t.Fatalf("KVNamespace unexpectedly accepted privateInputs")

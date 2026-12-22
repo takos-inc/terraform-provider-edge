@@ -13,7 +13,7 @@ func TestValidatePartialSpecToleratesUnknownsAndRejectsKnownErrors(t *testing.T)
 	// Worker with unknown binding UIDs and unknown manifest URL passes.
 	if err := ValidatePartialSpec(WorkerURL, map[string]any{
 		"compatibilityDate":  "2026-12-01",
-		"compatibilityFlags": []any{"nodejs_compat"},
+		"compatibilityFlags": []any{"nodejs_compat", "enable_request_signal"},
 		"code":               map[string]any{"manifest": map[string]any{"url": Unknown, "sha256": digest}},
 		"assets": map[string]any{
 			"manifest":         map[string]any{"url": "https://cdn.example.com/a.json", "sha256": Unknown},
@@ -44,6 +44,15 @@ func TestValidatePartialSpecToleratesUnknownsAndRejectsKnownErrors(t *testing.T)
 		},
 	}); err == nil {
 		t.Fatal("ValidatePartialSpec(Worker) accepted duplicate binding names")
+	}
+
+	// Worker with explicit null code must be rejected by ValidatePartialSpec.
+	if err := ValidatePartialSpec(WorkerURL, map[string]any{
+		"compatibilityDate": "2026-12-01",
+		"code":              nil,
+		"assets":            map[string]any{"manifest": map[string]any{"url": Unknown, "sha256": digest}, "runWorkerFirst": true},
+	}); err == nil {
+		t.Fatal("ValidatePartialSpec(Worker) accepted explicit null code")
 	}
 
 	// QueueConsumer with unknown queue & DLQ passes, but equal known UIDs fail.

@@ -195,7 +195,7 @@ func normalizeLocationHintSpec(spec map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	raw, present := spec["locationHint"]
-	if !present || raw == nil {
+	if !present {
 		return map[string]any{}, nil
 	}
 	hint, ok := raw.(string)
@@ -218,7 +218,7 @@ func normalizeSQLiteMigrationSpec(spec map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	ledgerTable := defaultLedgerTable
-	if raw, present := spec["ledgerTable"]; present && raw != nil {
+	if raw, present := spec["ledgerTable"]; present {
 		table, ok := raw.(string)
 		if !ok || !ledgerTableRE.MatchString(table) {
 			return nil, errors.New("ledgerTable must match ^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -249,7 +249,7 @@ func normalizeCustomDomainSpec(spec map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	tlsMin := defaultCustomDomainTLSMin
-	if rawTLS, present := spec["tlsMinVersion"]; present && rawTLS != nil {
+	if rawTLS, present := spec["tlsMinVersion"]; present {
 		ver, ok := rawTLS.(string)
 		if !ok || (ver != "1.2" && ver != "1.3") {
 			return nil, errors.New("tlsMinVersion must be \"1.2\" or \"1.3\"")
@@ -268,7 +268,7 @@ func normalizeQueueSpec(spec map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	retention := defaultQueueRetentionSeconds
-	if raw, present := spec["messageRetentionSeconds"]; present && raw != nil {
+	if raw, present := spec["messageRetentionSeconds"]; present {
 		var err error
 		retention, err = integer(raw, 60, 1209600, "messageRetentionSeconds")
 		if err != nil {
@@ -297,7 +297,7 @@ func normalizeQueueConsumerSpec(spec map[string]any) (map[string]any, error) {
 		"queue":  queue,
 		"worker": worker,
 	}
-	if rawDLQ, present := spec["deadLetterQueue"]; present && rawDLQ != nil {
+	if rawDLQ, present := spec["deadLetterQueue"]; present {
 		dlq, err := resourceRef(rawDLQ, "deadLetterQueue")
 		if err != nil {
 			return nil, err
@@ -320,7 +320,7 @@ func normalizeQueueConsumerSpec(spec map[string]any) (map[string]any, error) {
 	}
 	for _, d := range defaults {
 		val := d.defaultVal
-		if raw, present := spec[d.field]; present && raw != nil {
+		if raw, present := spec[d.field]; present {
 			val, err = integer(raw, d.min, d.max, d.field)
 			if err != nil {
 				return nil, err
@@ -328,7 +328,7 @@ func normalizeQueueConsumerSpec(spec map[string]any) (map[string]any, error) {
 		}
 		result[d.field] = val
 	}
-	if rawConc, present := spec["maxConcurrency"]; present && rawConc != nil {
+	if rawConc, present := spec["maxConcurrency"]; present {
 		conc, err := integer(rawConc, 1, 100, "maxConcurrency")
 		if err != nil {
 			return nil, err

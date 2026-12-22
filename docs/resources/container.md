@@ -68,19 +68,19 @@ resource "edge_container" "backend" {
   - `ephemeral_instance` (Boolean, Optional) Ephemeral per-session instance mode (default `false`).
   - `egress` (String, Required) `"none"`, `"internet"`, or `"allowlist"`.
   - `egress_allowlist` (Set of String, Optional) `1..64` public DNS hostnames or public unicast IPs/CIDRs; required when `egress = "allowlist"` and omitted otherwise.
-  - `env` (Map of String, Optional) Up to 128 plain environment variables without `TAKOFORM_` or `CLOUDFLARE_` prefixes.
-  - `required_secrets` (Set of String, Optional) Up to 64 uppercase secret names supplied via `private_inputs_wo`.
-  - `registry_auth_secret` (String, Optional) Secret name in `private_inputs_wo` for private OCI registry auth. Names across `env`, `required_secrets`, and `registry_auth_secret` must be distinct.
+  - `env` (Map of String, Optional) Up to 128 plain environment variables (each value at most 5120 UTF-8 bytes).
+  - `required_secrets` (Set of String, Optional) Up to 64 uppercase secret names supplied via `private_inputs_wo` without `TAKOFORM_` or `CLOUDFLARE_` prefix.
+  - `registry_auth_secret` (String, Optional) Secret name in `private_inputs_wo` (without `TAKOFORM_` or `CLOUDFLARE_` prefix) for private OCI registry pulls only; its value must be UTF-8 JSON formatted as `{"username":"...","password":"..."}` or `{"bearer":"..."}`. Names across `env`, `required_secrets`, and `registry_auth_secret` must be distinct.
 
 ### Optional
 
-- `private_inputs_wo`, `private_inputs_wo_version`, `client_reference`, `force`, `offering_id`, `offering_revision`, `allowance_id`.
+- `private_inputs_wo`, `private_inputs_wo_version`, `client_reference`, `force_update`, `offering_id`, `offering_revision`, `allowance_id`.
 
 ### Read-Only
 
 - `id` (String) Host-assigned Resource UID.
 - `url` (String) Public HTTPS URL when `exposure = "public"`, or `null` when `"private"`.
-- `generation`, `phase`, `confirmed_generation`, `observed_at`, `observed_json`, `output_json`, `last_operation`, `created_at`.
+- `generation`, `phase`, `confirmed_generation`, `observed_json`, `output_json`, `last_operation`, `last_error_code`, `last_error_message`.
 
 ## Import
 

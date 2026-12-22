@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestContainerRC2SpecValidationAndImmutability(t *testing.T) {
+func TestContainerSpecValidationAndImmutability(t *testing.T) {
 	t.Parallel()
 	digest := strings.Repeat("d", 64)
 	validImage := "ghcr.io/example/api@sha256:" + digest
@@ -22,7 +22,11 @@ func TestContainerRC2SpecValidationAndImmutability(t *testing.T) {
 		},
 		"egress":          "allowlist",
 		"egressAllowlist": []any{"API.Stripe.COM", "1.1.1.1", "8.8.8.0/24"},
-		"env":             map[string]any{"LOG_LEVEL": "info"},
+		"env": map[string]any{
+			"LOG_LEVEL":             "info",
+			"TAKOFORM_ENDPOINT":     "https://host.example",
+			"CLOUDFLARE_ACCOUNT_ID": "acct-public",
+		},
 		"requiredSecrets": []any{"DATABASE_URL"},
 	}
 
@@ -56,7 +60,7 @@ func TestContainerRC2SpecValidationAndImmutability(t *testing.T) {
 		t.Fatalf("Container in-place update rejected: %v", err)
 	}
 
-	// Changing exposure MUST force replace (RC2).
+	// Changing exposure MUST force replace.
 	flippedExposure := map[string]any{
 		"image":       validImage,
 		"exposure":    "private",
@@ -113,8 +117,15 @@ func TestContainerRC2SpecValidationAndImmutability(t *testing.T) {
 		{"env collides requiredSecrets", makeSpec(map[string]any{"env": map[string]any{"SECRET": "1"}, "requiredSecrets": []any{"SECRET"}})},
 		{"env collides registryAuthSecret", makeSpec(map[string]any{"env": map[string]any{"REG_AUTH": "1"}, "registryAuthSecret": "REG_AUTH"})},
 		{"requiredSecrets collides registryAuthSecret", makeSpec(map[string]any{"requiredSecrets": []any{"REG_AUTH"}, "registryAuthSecret": "REG_AUTH"})},
-		{"reserved env prefix", makeSpec(map[string]any{"env": map[string]any{"TAKOFORM_X": "1"}})},
+		{"reserved requiredSecrets prefix", makeSpec(map[string]any{"requiredSecrets": []any{"TAKOFORM_TOKEN"}})},
 		{"reserved registryAuthSecret prefix", makeSpec(map[string]any{"registryAuthSecret": "CLOUDFLARE_AUTH"})},
+		{"null diskMb", makeSpec(map[string]any{"diskMb": nil})},
+		{"null scaling", makeSpec(map[string]any{"scaling": nil})},
+		{"null shutdownGraceSeconds", makeSpec(map[string]any{"shutdownGraceSeconds": nil})},
+		{"null ephemeralInstance", makeSpec(map[string]any{"ephemeralInstance": nil})},
+		{"null egressAllowlist when none", makeSpec(map[string]any{"egress": "none", "egressAllowlist": nil})},
+		{"null env", makeSpec(map[string]any{"env": nil})},
+		{"null registryAuthSecret", makeSpec(map[string]any{"registryAuthSecret": nil})},
 	}
 	for _, tc := range badCases {
 		if _, err := NormalizeSpec(ContainerURL, tc.spec); err == nil {

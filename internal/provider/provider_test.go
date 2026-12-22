@@ -211,7 +211,7 @@ func TestAll11FormsWireRoundTripPartialValidationAndReplaceSemantics(t *testing.
 		},
 		edgev2.WorkerURL: {
 			"compatibilityDate":  "2026-12-01",
-			"compatibilityFlags": []any{"nodejs_compat"},
+			"compatibilityFlags": []any{"nodejs_compat", "enable_request_signal"},
 			"code":               map[string]any{"manifest": manifest},
 			"assets": map[string]any{
 				"manifest":         manifest,

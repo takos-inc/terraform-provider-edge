@@ -40,7 +40,7 @@ resource "edge_sqlite_migration" "schema" {
 
 ### Read-Only
 
-- `id`, `generation`, `phase`, `confirmed_generation`, `observed_at`, `observed_json`, `output_json`, `last_operation`, `created_at`.
+- `id`, `generation`, `phase`, `confirmed_generation`, `observed_json`, `output_json`, `last_operation`, `last_error_code`, `last_error_message`.
 
 ## Import
 

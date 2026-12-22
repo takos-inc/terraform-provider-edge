@@ -101,7 +101,7 @@ func validatePartialLocationHintSpec(spec map[string]any) error {
 	if err := only(spec, "locationHint"); err != nil {
 		return err
 	}
-	if raw, present := spec["locationHint"]; present && raw != nil && !isUnknown(raw) {
+	if raw, present := spec["locationHint"]; present && !isUnknown(raw) {
 		hint, ok := raw.(string)
 		if !ok || !locationHintRE.MatchString(hint) {
 			return errors.New("locationHint must be 1 to 32 ASCII letters, digits, '.', '_', or '-'")
@@ -120,7 +120,7 @@ func validatePartialSQLiteMigrationSpec(spec map[string]any) error {
 	if err := validatePartialManifestRef(spec["manifest"], "manifest"); err != nil {
 		return err
 	}
-	if raw, present := spec["ledgerTable"]; present && raw != nil && !isUnknown(raw) {
+	if raw, present := spec["ledgerTable"]; present && !isUnknown(raw) {
 		table, ok := raw.(string)
 		if !ok || !ledgerTableRE.MatchString(table) {
 			return errors.New("ledgerTable must match ^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -145,7 +145,7 @@ func validatePartialCustomDomainSpec(spec map[string]any) error {
 	if _, _, err := validatePartialRef(spec["target"], "target"); err != nil {
 		return err
 	}
-	if rawTLS, present := spec["tlsMinVersion"]; present && rawTLS != nil && !isUnknown(rawTLS) {
+	if rawTLS, present := spec["tlsMinVersion"]; present && !isUnknown(rawTLS) {
 		ver, ok := rawTLS.(string)
 		if !ok || (ver != "1.2" && ver != "1.3") {
 			return errors.New("tlsMinVersion must be \"1.2\" or \"1.3\"")
@@ -158,7 +158,7 @@ func validatePartialQueueSpec(spec map[string]any) error {
 	if err := only(spec, "messageRetentionSeconds"); err != nil {
 		return err
 	}
-	if raw, present := spec["messageRetentionSeconds"]; present && raw != nil && !isUnknown(raw) {
+	if raw, present := spec["messageRetentionSeconds"]; present && !isUnknown(raw) {
 		if _, err := integer(raw, 60, 1209600, "messageRetentionSeconds"); err != nil {
 			return err
 		}
@@ -180,7 +180,7 @@ func validatePartialQueueConsumerSpec(spec map[string]any) error {
 	if _, _, err := validatePartialRef(spec["worker"], "worker"); err != nil {
 		return err
 	}
-	if rawDLQ, present := spec["deadLetterQueue"]; present && rawDLQ != nil && !isUnknown(rawDLQ) {
+	if rawDLQ, present := spec["deadLetterQueue"]; present && !isUnknown(rawDLQ) {
 		dlqUID, dlqKnown, err := validatePartialRef(rawDLQ, "deadLetterQueue")
 		if err != nil {
 			return err
@@ -200,7 +200,7 @@ func validatePartialQueueConsumerSpec(spec map[string]any) error {
 		{"maxConcurrency", 1, 100},
 	}
 	for _, b := range bounds {
-		if raw, present := spec[b.field]; present && raw != nil && !isUnknown(raw) {
+		if raw, present := spec[b.field]; present && !isUnknown(raw) {
 			if _, err := integer(raw, b.min, b.max, b.field); err != nil {
 				return err
 			}

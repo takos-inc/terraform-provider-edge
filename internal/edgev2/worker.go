@@ -124,18 +124,9 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	compatFlags := make([]any, 0, len(compatFlagsRaw))
-	seenFlags := make(map[string]bool, len(compatFlagsRaw))
-	for i, raw := range compatFlagsRaw {
-		flag, ok := raw.(string)
-		if !ok || !compatFlagRE.MatchString(flag) {
-			return nil, fmt.Errorf("compatibilityFlags[%d] must be a valid compatibility flag", i)
-		}
-		if seenFlags[flag] {
-			return nil, fmt.Errorf("duplicate compatibility flag %q", flag)
-		}
-		seenFlags[flag] = true
-		compatFlags = append(compatFlags, flag)
+	compatFlags, err := sortedNames(compatFlagsRaw, "compatibilityFlags", compatFlagRE.MatchString)
+	if err != nil {
+		return nil, err
 	}
 
 	result := map[string]any{
@@ -144,7 +135,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 	}
 
 	hasCode := false
-	if rawCode, present := spec["code"]; present && rawCode != nil {
+	if rawCode, present := spec["code"]; present {
 		codeObj, err := closedObject(rawCode, "code", "manifest")
 		if err != nil {
 			return nil, err
@@ -170,7 +161,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 	}
 
 	hasAssets := false
-	if rawAssets, present := spec["assets"]; present && rawAssets != nil {
+	if rawAssets, present := spec["assets"]; present {
 		assetsObj, err := closedObject(rawAssets, "assets", "manifest", "binding", "runWorkerFirst", "htmlHandling", "notFoundHandling")
 		if err != nil {
 			return nil, err
@@ -180,7 +171,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 			return nil, err
 		}
 		runWorkerFirst := false
-		if rawRWF, ok := assetsObj["runWorkerFirst"]; ok && rawRWF != nil {
+		if rawRWF, ok := assetsObj["runWorkerFirst"]; ok {
 			b, ok := rawRWF.(bool)
 			if !ok {
 				return nil, errors.New("assets.runWorkerFirst must be a boolean")
@@ -191,7 +182,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 			return nil, errors.New("assets.runWorkerFirst requires code to be set")
 		}
 		htmlHandling := workerDefaultHTMLHandling
-		if rawHH, ok := assetsObj["htmlHandling"]; ok && rawHH != nil {
+		if rawHH, ok := assetsObj["htmlHandling"]; ok {
 			s, ok := rawHH.(string)
 			if !ok || !validHTMLHandling(s) {
 				return nil, errors.New("assets.htmlHandling must be auto-trailing-slash, drop-trailing-slash, force-trailing-slash, or none")
@@ -199,7 +190,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 			htmlHandling = s
 		}
 		notFoundHandling := workerDefaultNotFoundHandling
-		if rawNFH, ok := assetsObj["notFoundHandling"]; ok && rawNFH != nil {
+		if rawNFH, ok := assetsObj["notFoundHandling"]; ok {
 			s, ok := rawNFH.(string)
 			if !ok || !validNotFoundHandling(s) {
 				return nil, errors.New("assets.notFoundHandling must be none, single-page-application, or 404-page")
@@ -213,7 +204,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 			"htmlHandling":     htmlHandling,
 			"notFoundHandling": notFoundHandling,
 		}
-		if rawBinding, ok := assetsObj["binding"]; ok && rawBinding != nil {
+		if rawBinding, ok := assetsObj["binding"]; ok {
 			if !hasCode {
 				return nil, errors.New("assets.binding requires code to be set")
 			}
@@ -235,7 +226,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 	}
 
 	vars := map[string]any{}
-	if rawVars, present := spec["vars"]; present && rawVars != nil {
+	if rawVars, present := spec["vars"]; present {
 		parsed := objectValue(rawVars)
 		if parsed == nil || len(parsed) > workerMaxVars {
 			return nil, fmt.Errorf("vars must be a string map of at most %d entries", workerMaxVars)
@@ -268,7 +259,7 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 	}
 	result["requiredSecrets"] = reqSecrets
 
-	if rawBindings, present := spec["bindings"]; present && rawBindings != nil {
+	if rawBindings, present := spec["bindings"]; present {
 		fields := make([]string, 0, len(workerBindingCategories))
 		for _, cat := range workerBindingCategories {
 			fields = append(fields, cat.field)
@@ -280,14 +271,17 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 		normBindings := map[string]any{}
 		for _, cat := range workerBindingCategories {
 			rawCat, ok := bindingsObj[cat.field]
-			if !ok || rawCat == nil {
+			if !ok {
 				continue
 			}
 			catMap := objectValue(rawCat)
 			if catMap == nil || len(catMap) > workerMaxBindingsPerCategory {
 				return nil, fmt.Errorf("bindings.%s must be an object of at most %d entries", cat.field, workerMaxBindingsPerCategory)
 			}
-			if !hasCode && len(catMap) > 0 {
+			if len(catMap) == 0 {
+				continue
+			}
+			if !hasCode {
 				return nil, fmt.Errorf("bindings.%s requires code to be set", cat.field)
 			}
 			normCat := make(map[string]any, len(catMap))
@@ -303,7 +297,9 @@ func normalizeWorkerSpec(spec map[string]any) (map[string]any, error) {
 			}
 			normBindings[cat.field] = normCat
 		}
-		result["bindings"] = normBindings
+		if len(normBindings) > 0 {
+			result["bindings"] = normBindings
+		}
 	}
 
 	return result, nil
@@ -341,9 +337,7 @@ func validatePartialWorkerSpec(spec map[string]any) error {
 	}
 
 	codeRaw, codePresent := spec["code"]
-	codeUnknown := codePresent && isUnknown(codeRaw)
-	hasKnownCode := codePresent && codeRaw != nil && !codeUnknown
-	if hasKnownCode {
+	if codePresent && !isUnknown(codeRaw) {
 		codeObj, err := closedObject(codeRaw, "code", "manifest")
 		if err != nil {
 			return err
@@ -366,9 +360,7 @@ func validatePartialWorkerSpec(spec map[string]any) error {
 	}
 
 	assetsRaw, assetsPresent := spec["assets"]
-	assetsUnknown := assetsPresent && isUnknown(assetsRaw)
-	hasKnownAssets := assetsPresent && assetsRaw != nil && !assetsUnknown
-	if hasKnownAssets {
+	if assetsPresent && !isUnknown(assetsRaw) {
 		assetsObj, err := closedObject(assetsRaw, "assets", "manifest", "binding", "runWorkerFirst", "htmlHandling", "notFoundHandling")
 		if err != nil {
 			return err
@@ -457,7 +449,7 @@ func validatePartialWorkerSpec(spec map[string]any) error {
 		}
 		for _, cat := range workerBindingCategories {
 			rawCat, ok := bindingsObj[cat.field]
-			if !ok || rawCat == nil || isUnknown(rawCat) {
+			if !ok || isUnknown(rawCat) {
 				continue
 			}
 			catMap := objectValue(rawCat)
