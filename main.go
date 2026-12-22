@@ -1,4 +1,4 @@
-// Command terraform-provider-edge serves the Takoform Edge Forms 1.0.0
+// Command terraform-provider-edge serves the Takoform Edge Forms 2.0.0
 // (edge.forms.takoform.com) OpenTofu/Terraform provider plugin over Protocol 6.
 package main
 

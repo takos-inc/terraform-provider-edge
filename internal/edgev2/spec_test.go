@@ -1,0 +1,278 @@
+package edgev2
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestCatalogSurface11FormsAnd6Meters(t *testing.T) {
+	t.Parallel()
+	if got := len(URLs()); got != 11 {
+		t.Fatalf("URLs len = %d, want 11", got)
+	}
+	if got := len(MeterURLs()); got != 6 {
+		t.Fatalf("MeterURLs len = %d, want 6", got)
+	}
+	wantMeters := []string{
+		"https://edge.forms.takoform.com/meters/edge-requests/2.0.0",
+		"https://edge.forms.takoform.com/meters/compute-cpu-ms/2.0.0",
+		"https://edge.forms.takoform.com/meters/container-milli-vcpu-seconds/2.0.0",
+		"https://edge.forms.takoform.com/meters/storage-byte-seconds/2.0.0",
+		"https://edge.forms.takoform.com/meters/storage-operations/2.0.0",
+		"https://edge.forms.takoform.com/meters/egress-bytes/2.0.0",
+	}
+	if !slices.Equal(MeterURLs(), wantMeters) {
+		t.Fatalf("MeterURLs = %v, want %v", MeterURLs(), wantMeters)
+	}
+	for _, m := range wantMeters {
+		if !IsMeterURL(m) {
+			t.Errorf("IsMeterURL(%q) = false", m)
+		}
+	}
+	for _, u := range URLs() {
+		kind, ok := KindForURL(u)
+		if !ok {
+			t.Fatalf("KindForURL(%q) not found", u)
+		}
+		roundTrip, ok := URLForKind(kind)
+		if !ok || roundTrip != u {
+			t.Fatalf("URLForKind(%q) = %q, want %q", kind, roundTrip, u)
+		}
+		tfType, ok := TerraformTypeName(u)
+		if !ok || !strings.HasPrefix(tfType, "edge_") {
+			t.Fatalf("TerraformTypeName(%q) = %q (%v)", u, tfType, ok)
+		}
+		suffix, ok := TerraformTypeSuffix(u)
+		if !ok || "edge_"+suffix != tfType {
+			t.Fatalf("TerraformTypeSuffix(%q) = %q (%v)", u, suffix, ok)
+		}
+	}
+}
+
+func TestWorkerNormalizationValidationAndReferences(t *testing.T) {
+	t.Parallel()
+	digest := strings.Repeat("a", 64)
+	ref := func(uid string) map[string]any { return map[string]any{"resourceUid": uid} }
+	manifest := map[string]any{"url": "https://cdn.example.com/v2/manifest.json", "sha256": digest}
+
+	spec := map[string]any{
+		"compatibilityDate":  "2026-12-01",
+		"compatibilityFlags": []any{"nodejs_compat"},
+		"code":               map[string]any{"manifest": manifest},
+		"assets": map[string]any{
+			"manifest":         manifest,
+			"binding":          "ASSETS",
+			"runWorkerFirst":   true,
+			"htmlHandling":     "drop-trailing-slash",
+			"notFoundHandling": "single-page-application",
+		},
+		"vars":            map[string]any{"APP_ENV": "production"},
+		"requiredSecrets": []any{"Z_SECRET", "A_SECRET"},
+		"bindings": map[string]any{
+			"sqlite":       map[string]any{"DB": ref("db-1")},
+			"kv":           map[string]any{"CACHE": ref("kv-1")},
+			"buckets":      map[string]any{"FILES": ref("bkt-1")},
+			"queues":       map[string]any{"JOBS": ref("q-1")},
+			"actors":       map[string]any{"ROOMS": ref("act-1")},
+			"actorClients": map[string]any{"OTHER_ROOMS": ref("act-2")},
+			"services":     map[string]any{"API": ref("ctr-1")},
+		},
+	}
+
+	norm, err := NormalizeSpec(WorkerURL, spec)
+	if err != nil {
+		t.Fatalf("NormalizeSpec(Worker) failed: %v", err)
+	}
+	if got := norm["requiredSecrets"].([]any); !slices.Equal(got, []any{"A_SECRET", "Z_SECRET"}) {
+		t.Fatalf("requiredSecrets not sorted: %v", got)
+	}
+
+	refs, err := ExtractReferences(WorkerURL, spec)
+	if err != nil {
+		t.Fatalf("ExtractReferences(Worker) failed: %v", err)
+	}
+	if len(refs) != 7 {
+		t.Fatalf("ExtractReferences len = %d, want 7 (%+v)", len(refs), refs)
+	}
+
+	// Pure static Worker (no code, assets only) succeeds.
+	staticSpec := map[string]any{
+		"compatibilityDate": "2026-12-01",
+		"assets": map[string]any{
+			"manifest":         manifest,
+			"notFoundHandling": "404-page",
+		},
+	}
+	normStatic, err := NormalizeSpec(WorkerURL, staticSpec)
+	if err != nil {
+		t.Fatalf("static Worker failed: %v", err)
+	}
+	assetsOut := normStatic["assets"].(map[string]any)
+	if assetsOut["htmlHandling"] != "auto-trailing-slash" || assetsOut["runWorkerFirst"] != false {
+		t.Fatalf("static Worker defaults unexpected: %+v", assetsOut)
+	}
+
+	// Negative Worker cases.
+	badSpecs := []map[string]any{
+		{"compatibilityDate": "2026-12-01"},
+		{"compatibilityDate": "2026-02-30", "code": map[string]any{"manifest": manifest}},
+		{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "unknown": true},
+		{"compatibilityDate": "2026-12-01", "assets": map[string]any{"manifest": manifest, "binding": "ASSETS"}},
+		{"compatibilityDate": "2026-12-01", "assets": map[string]any{"manifest": manifest, "runWorkerFirst": true}},
+		{"compatibilityDate": "2026-12-01", "assets": map[string]any{"manifest": manifest, "notFoundHandling": "single_page_application"}},
+		{"compatibilityDate": "2026-12-01", "assets": map[string]any{"manifest": manifest, "htmlHandling": "invalid"}},
+		{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "requiredSecrets": []any{"TAKOFORM_KEY"}},
+		{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "requiredSecrets": []any{"CLOUDFLARE_TOKEN"}},
+		{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "vars": map[string]any{"DUP": "1"}, "requiredSecrets": []any{"DUP"}},
+		{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "assets": map[string]any{"manifest": manifest, "binding": "DB"}, "bindings": map[string]any{"sqlite": map[string]any{"DB": ref("db-1")}}},
+		{"compatibilityDate": "2026-12-01", "assets": map[string]any{"manifest": manifest}, "bindings": map[string]any{"kv": map[string]any{"K": ref("kv-1")}}},
+		{"compatibilityDate": "2026-12-01", "code": map[string]any{"manifest": manifest}, "compatibilityFlags": []any{"nodejs_compat", "nodejs_compat"}},
+	}
+	for i, bad := range badSpecs {
+		if _, err := NormalizeSpec(WorkerURL, bad); err == nil {
+			t.Errorf("badSpecs[%d] unexpectedly succeeded: %+v", i, bad)
+		}
+	}
+}
+
+func TestCustomDomainSQLiteQueueActorAndMutability(t *testing.T) {
+	t.Parallel()
+	digest := strings.Repeat("b", 64)
+	ref := func(uid string) map[string]any { return map[string]any{"resourceUid": uid} }
+	manifest := map[string]any{"url": "https://cdn.example.com/migrations.json", "sha256": digest}
+
+	// CustomDomain: uppercase canonicalizes; trailing dot and reserved suffixes fail.
+	normDom, err := NormalizeSpec(CustomDomainURL, map[string]any{
+		"hostname": "API.Example.COM",
+		"target":   ref("wrk-1"),
+	})
+	if err != nil {
+		t.Fatalf("CustomDomain failed: %v", err)
+	}
+	if normDom["hostname"] != "api.example.com" || normDom["tlsMinVersion"] != "1.2" {
+		t.Fatalf("CustomDomain norm = %+v", normDom)
+	}
+	for _, badHost := range []string{"api.example.com.", "localhost", "a.localhost", "foo.local", "foo.internal", "foo.invalid", "foo.test", "foo.example", "127.0.0.1", "*.example.com"} {
+		if _, err := NormalizeSpec(CustomDomainURL, map[string]any{"hostname": badHost, "target": ref("wrk-1")}); err == nil {
+			t.Errorf("CustomDomain accepted disallowed hostname %q", badHost)
+		}
+	}
+	// CustomDomain target & tlsMinVersion update in place; hostname forces replace.
+	if err := ValidateUpdate(CustomDomainURL,
+		map[string]any{"hostname": "api.example.com", "target": ref("wrk-1"), "tlsMinVersion": "1.2"},
+		map[string]any{"hostname": "api.example.com", "target": ref("wrk-2"), "tlsMinVersion": "1.3"},
+	); err != nil {
+		t.Fatalf("CustomDomain in-place target/tls update rejected: %v", err)
+	}
+	if err := ValidateUpdate(CustomDomainURL,
+		map[string]any{"hostname": "api.example.com", "target": ref("wrk-1")},
+		map[string]any{"hostname": "api2.example.com", "target": ref("wrk-1")},
+	); err == nil {
+		t.Fatalf("CustomDomain hostname change should require replace")
+	}
+
+	// SQLiteMigration: default ledgerTable materialized; manifest updates in place; database/ledgerTable immutable.
+	normMig, err := NormalizeSpec(SQLiteMigrationURL, map[string]any{
+		"database": ref("db-1"),
+		"manifest": manifest,
+	})
+	if err != nil || normMig["ledgerTable"] != "_takoform_migrations" {
+		t.Fatalf("SQLiteMigration norm = %+v (%v)", normMig, err)
+	}
+	if err := ValidateUpdate(SQLiteMigrationURL, normMig, map[string]any{
+		"database": ref("db-1"),
+		"manifest": map[string]any{"url": "https://cdn.example.com/migrations-v2.json", "sha256": strings.Repeat("c", 64)},
+	}); err != nil {
+		t.Fatalf("SQLiteMigration manifest update failed: %v", err)
+	}
+	if err := ValidateUpdate(SQLiteMigrationURL, normMig, map[string]any{
+		"database":    ref("db-1"),
+		"manifest":    manifest,
+		"ledgerTable": "_other_migrations",
+	}); err == nil {
+		t.Fatalf("SQLiteMigration ledgerTable change should require replace")
+	}
+
+	// ActorNamespace: Layer-0 leaf with className only, zero outgoing references, immutable.
+	normActor, err := NormalizeSpec(ActorNamespaceURL, map[string]any{"className": "SessionRoom"})
+	if err != nil || normActor["className"] != "SessionRoom" {
+		t.Fatalf("ActorNamespace norm = %+v (%v)", normActor, err)
+	}
+	refs, err := ExtractReferences(ActorNamespaceURL, normActor)
+	if err != nil || len(refs) != 0 {
+		t.Fatalf("ActorNamespace refs = %+v (%v), want 0", refs, err)
+	}
+	if _, err := NormalizeSpec(ActorNamespaceURL, map[string]any{"className": "class"}); err == nil {
+		t.Fatalf("ActorNamespace accepted reserved JS keyword")
+	}
+
+	// QueueConsumer: DLQ cannot equal queue; tuning mutable; queue/worker immutable.
+	if _, err := NormalizeSpec(QueueConsumerURL, map[string]any{
+		"queue":           ref("q-1"),
+		"worker":          ref("wrk-1"),
+		"deadLetterQueue": ref("q-1"),
+	}); err == nil {
+		t.Fatalf("QueueConsumer accepted self-referencing DLQ")
+	}
+	if err := ValidateUpdate(QueueConsumerURL,
+		map[string]any{"queue": ref("q-1"), "worker": ref("wrk-1"), "maxRetries": 3},
+		map[string]any{"queue": ref("q-1"), "worker": ref("wrk-1"), "maxRetries": 5, "deadLetterQueue": ref("q-dlq")},
+	); err != nil {
+		t.Fatalf("QueueConsumer in-place tuning update failed: %v", err)
+	}
+
+	// Immutable forms reject ValidateUpdate.
+	for _, imm := range []string{KVNamespaceURL, SQLiteDatabaseURL, ObjectBucketURL, ActorNamespaceURL} {
+		if SupportsUpdate(imm) {
+			t.Errorf("SupportsUpdate(%s) = true, want false", imm)
+		}
+	}
+}
+
+func TestPrivateInputsFullReplacementAndCollisions(t *testing.T) {
+	t.Parallel()
+	workerSpec := map[string]any{"requiredSecrets": []any{"API_KEY", "SIGNING_KEY"}}
+	if err := ValidatePrivateInputs(WorkerURL, workerSpec, map[string]string{
+		"API_KEY":     "secret-1",
+		"SIGNING_KEY": "",
+	}); err != nil {
+		t.Fatalf("ValidatePrivateInputs(Worker) rejected valid secrets (incl. empty value per common.md): %v", err)
+	}
+	// Missing key on full replacement must fail.
+	if err := ValidatePrivateInputs(WorkerURL, workerSpec, map[string]string{"API_KEY": "only-one"}); err == nil {
+		t.Fatalf("ValidatePrivateInputs(Worker) accepted partial secret map")
+	}
+	// Oversized or NUL byte must fail.
+	if err := ValidatePrivateInputs(WorkerURL, workerSpec, map[string]string{
+		"API_KEY":     strings.Repeat("x", maxSecretValueBytes+1),
+		"SIGNING_KEY": "ok",
+	}); err == nil {
+		t.Fatalf("ValidatePrivateInputs(Worker) accepted oversized secret")
+	}
+	if err := ValidatePrivateInputs(WorkerURL, workerSpec, map[string]string{
+		"API_KEY":     "bad\x00value",
+		"SIGNING_KEY": "ok",
+	}); err == nil {
+		t.Fatalf("ValidatePrivateInputs(Worker) accepted NUL byte")
+	}
+
+	// Container combines requiredSecrets and registryAuthSecret.
+	ctrSpec := map[string]any{
+		"requiredSecrets":    []any{"DB_PASSWORD"},
+		"registryAuthSecret": "DOCKER_AUTH",
+	}
+	keys, err := RequiredPrivateInputKeys(ContainerURL, ctrSpec)
+	if err != nil || !slices.Equal(keys, []string{"DB_PASSWORD", "DOCKER_AUTH"}) {
+		t.Fatalf("Container RequiredPrivateInputKeys = %v (%v)", keys, err)
+	}
+	if err := ValidatePrivateInputs(ContainerURL, ctrSpec, map[string]string{
+		"DB_PASSWORD": "pw",
+		"DOCKER_AUTH": "auth",
+	}); err != nil {
+		t.Fatalf("ValidatePrivateInputs(Container) failed: %v", err)
+	}
+	if err := ValidatePrivateInputs(KVNamespaceURL, map[string]any{}, map[string]string{"A": "1"}); err == nil {
+		t.Fatalf("KVNamespace unexpectedly accepted privateInputs")
+	}
+}

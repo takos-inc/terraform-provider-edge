@@ -1,27 +1,21 @@
 ---
 page_title: "edge_sqlite_database Resource - edge"
-subcategory: "Edge Forms 1.0.0"
 description: |-
-  Relational SQLite database bound to Edge Workers on a Takoform v1 Host.
+  Manages a Takoform Edge SQLiteDatabase 2.0.0 Resource providing an isolated D1Database-aligned SQLite database.
 ---
 
-# edge_sqlite_database
+# edge_sqlite_database (Resource)
 
-Manages a **SQLiteDatabase** Resource
-(`https://edge.forms.takoform.com/forms/SQLiteDatabase/1.0.0/`) on a Takoform
-v1 (`takoform.com/v1`) Host.
-
-`edge_sqlite_database` provisions a relational SQLite database that can be
-migrated with
-[`edge_sqlite_migration_application`](sqlite_migration_application.md) and
-bound into [`edge_worker_version`](worker_version.md) via
-`spec.sqlite_bindings`. This Form has an empty spec (`{}`).
+Manages a `SQLiteDatabase` Resource (`https://edge.forms.takoform.com/forms/SQLiteDatabase/2.0.0/`).
+Provisions an isolated SQLite 3.45+ database with FTS5, JSON1, foreign keys,
+and a `D1Database`-aligned runtime binding.
 
 ## Example Usage
 
 ```hcl
-resource "edge_sqlite_database" "app" {
+resource "edge_sqlite_database" "main" {
   name = "app-db"
+  spec = {}
 }
 ```
 
@@ -29,42 +23,16 @@ resource "edge_sqlite_database" "app" {
 
 ### Required
 
-- `name` (String) Portable Takoform Resource name (`1..128` ASCII letters,
-  digits, `.`, `_`, or `-`, starting with an ASCII letter or digit). Forces
-  replacement.
-
-### Optional
-
-- `client_reference` (String) Caller-supplied correlation identifier (UTF-8, at
-  most 128 Unicode scalar values). Generated automatically when omitted.
-  Changing a configured value forces replacement.
-- `offering_id` (String) Settlement Offering ID (`settlement.offering.id`).
-  Updated in place.
-- `offering_revision` (String) Settlement Offering revision
-  (`settlement.offering.revision`). Requires `offering_id`. Updated in place.
-- `allowance_id` (String) Settlement Allowance ID (`settlement.allowanceId`).
-  Defaults to provider `settlement_allowance_id` (`TAKOFORM_ALLOWANCE_ID`) for
-  paid Offerings; omit for `free` Offerings. Updated in place.
-- `force_update` (Boolean) When `true`, sends `force: true` on update.
+- `name` (String) Immutable Resource name.
+- `spec` (Object):
+  - `location_hint` (String, Optional, Forces replacement) Non-binding region hint (`1..32` ASCII letters, digits, `.`, `_`, or `-`).
 
 ### Read-Only
 
-- `id` (String) Immutable Host-issued Resource UID.
-- `generation` (Number) Current desired-state generation on the Host.
-- `confirmed_generation` (Number) Latest Host-confirmed generation.
-- `phase` (String) Current Host lifecycle phase.
-- `observed_json` (String) Strict JSON encoding of the Host's `observed` object.
-- `output_json` (String) Strict JSON encoding of the Host's `output` object.
-- `last_operation` (String) ID of the most recent Host Operation.
-- `last_error_code` (String) Error code from `lastError`, or `null`.
-- `last_error_message` (String) Redacted error message from `lastError`, or
-  `null`.
+- `id`, `generation`, `phase`, `confirmed_generation`, `observed_at`, `observed_json`, `output_json`, `last_operation`, `created_at`.
 
 ## Import
 
-Import an existing `edge_sqlite_database` using its exact Host-issued Resource
-UID:
-
 ```sh
-tofu import edge_sqlite_database.app <resource_uid>
+tofu import edge_sqlite_database.main <resource_uid>
 ```
