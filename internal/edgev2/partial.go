@@ -104,7 +104,7 @@ func validatePartialLocationHintSpec(spec map[string]any) error {
 	if raw, present := spec["locationHint"]; present && !isUnknown(raw) {
 		hint, ok := raw.(string)
 		if !ok || !locationHintRE.MatchString(hint) {
-			return errors.New("locationHint must be 1 to 32 ASCII letters, digits, '.', '_', or '-'")
+			return errors.New("locationHint must be 1 to 32 ASCII letters, digits, '_', or '-'")
 		}
 	}
 	return nil

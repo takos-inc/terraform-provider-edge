@@ -343,7 +343,7 @@ func edgeForms() []tfprovider.TypedForm {
 			formURL:     edgev2.SQLiteDatabaseURL,
 			description: "Manages a SQLiteDatabase Resource (" + edgev2.SQLiteDatabaseURL + ") providing an isolated D1Database-aligned SQLite database.",
 			specAttrs: map[string]schema.Attribute{
-				"location_hint": tfprovider.StringAttr(false, "Optional non-binding region hint (1..32 ASCII letters, digits, '.', '_', or '-'). Forces replacement."),
+				"location_hint": tfprovider.StringAttr(false, "Optional non-binding region hint (1..32 ASCII letters, digits, '_', or '-'). Forces replacement."),
 			},
 		},
 		&edgeForm{
@@ -371,7 +371,7 @@ func edgeForms() []tfprovider.TypedForm {
 			formURL:     edgev2.ObjectBucketURL,
 			description: "Manages an ObjectBucket Resource (" + edgev2.ObjectBucketURL + ") providing an isolated private R2Bucket-aligned object bucket.",
 			specAttrs: map[string]schema.Attribute{
-				"location_hint": tfprovider.StringAttr(false, "Optional non-binding region hint (1..32 ASCII letters, digits, '.', '_', or '-'). Forces replacement."),
+				"location_hint": tfprovider.StringAttr(false, "Optional non-binding region hint (1..32 ASCII letters, digits, '_', or '-'). Forces replacement."),
 			},
 		},
 		&edgeForm{
@@ -507,7 +507,7 @@ func edgeForms() []tfprovider.TypedForm {
 					Optional:    true,
 					Computed:    true,
 					Default:     booldefault.StaticBool(false),
-					Description: "When true, permits fresh per-session ephemeral instances rather than shared warm pools (default false). Updated in place.",
+					Description: "When true, enforces per-request fresh process and rootfs isolation (requires scaling.min_instances = 0; default false). Updated in place.",
 				},
 				"egress":           tfprovider.StringAttr(true, "Outbound internet policy: \"none\", \"internet\", or \"allowlist\". Updated in place."),
 				"egress_allowlist": tfprovider.SetAttr(false, false, "Public DNS hostnames or public unicast IP/CIDR entries (1..64). Required when egress is \"allowlist\"; must be omitted otherwise. Updated in place."),

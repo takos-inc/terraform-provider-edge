@@ -214,6 +214,9 @@ func normalizeContainerSpec(spec map[string]any) (map[string]any, error) {
 		}
 		ephemeralInstance = b
 	}
+	if ephemeralInstance && minInstances != 0 {
+		return nil, errors.New("scaling.minInstances must be 0 when ephemeralInstance is true")
+	}
 
 	egress, ok := spec["egress"].(string)
 	if !ok || (egress != "none" && egress != "internet" && egress != "allowlist") {
@@ -382,35 +385,39 @@ func validatePartialContainerSpec(spec map[string]any) error {
 			}
 		}
 	}
-	if rawScaling, present := spec["scaling"]; present && !isUnknown(rawScaling) {
-		sObj, err := closedObject(rawScaling, "scaling", "minInstances", "maxInstances")
-		if err != nil {
-			return err
-		}
-		minVal, minKnown := containerDefaultMinInstances, true
-		if rawMin, ok := sObj["minInstances"]; ok {
-			if isUnknown(rawMin) {
-				minKnown = false
-			} else {
-				minVal, err = integer(rawMin, 0, 10, "scaling.minInstances")
-				if err != nil {
-					return err
+	minVal, minKnown := containerDefaultMinInstances, true
+	if rawScaling, present := spec["scaling"]; present {
+		if isUnknown(rawScaling) {
+			minKnown = false
+		} else {
+			sObj, err := closedObject(rawScaling, "scaling", "minInstances", "maxInstances")
+			if err != nil {
+				return err
+			}
+			if rawMin, ok := sObj["minInstances"]; ok {
+				if isUnknown(rawMin) {
+					minKnown = false
+				} else {
+					minVal, err = integer(rawMin, 0, 10, "scaling.minInstances")
+					if err != nil {
+						return err
+					}
 				}
 			}
-		}
-		maxVal, maxKnown := containerDefaultMaxInstances, true
-		if rawMax, ok := sObj["maxInstances"]; ok {
-			if isUnknown(rawMax) {
-				maxKnown = false
-			} else {
-				maxVal, err = integer(rawMax, 1, 100, "scaling.maxInstances")
-				if err != nil {
-					return err
+			maxVal, maxKnown := containerDefaultMaxInstances, true
+			if rawMax, ok := sObj["maxInstances"]; ok {
+				if isUnknown(rawMax) {
+					maxKnown = false
+				} else {
+					maxVal, err = integer(rawMax, 1, 100, "scaling.maxInstances")
+					if err != nil {
+						return err
+					}
 				}
 			}
-		}
-		if minKnown && maxKnown && maxVal < minVal {
-			return errors.New("scaling.maxInstances must be greater than or equal to scaling.minInstances")
+			if minKnown && maxKnown && maxVal < minVal {
+				return errors.New("scaling.maxInstances must be greater than or equal to scaling.minInstances")
+			}
 		}
 	}
 	if rawGrace, present := spec["shutdownGraceSeconds"]; present && !isUnknown(rawGrace) {
@@ -419,8 +426,12 @@ func validatePartialContainerSpec(spec map[string]any) error {
 		}
 	}
 	if rawEph, present := spec["ephemeralInstance"]; present && !isUnknown(rawEph) {
-		if _, ok := rawEph.(bool); !ok {
+		eph, ok := rawEph.(bool)
+		if !ok {
 			return errors.New("ephemeralInstance must be a boolean")
+		}
+		if eph && minKnown && minVal != 0 {
+			return errors.New("scaling.minInstances must be 0 when ephemeralInstance is true")
 		}
 	}
 

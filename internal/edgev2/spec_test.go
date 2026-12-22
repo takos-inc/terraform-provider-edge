@@ -128,6 +128,21 @@ func TestWorkerNormalizationValidationAndReferences(t *testing.T) {
 	if _, hasBindings := normEmptyBindings["bindings"]; hasBindings {
 		t.Fatalf("empty bindings should be omitted from normalized Worker spec: %+v", normEmptyBindings)
 	}
+	if reqSecrets, ok := normEmptyBindings["requiredSecrets"].([]any); !ok || len(reqSecrets) != 0 {
+		t.Fatalf("omitted Worker requiredSecrets should materialize to []: %+v", normEmptyBindings["requiredSecrets"])
+	}
+
+	// SQLiteDatabase & ObjectBucket locationHint accepts [A-Za-z0-9_-]{1,32} and rejects dots.
+	for _, formURL := range []string{SQLiteDatabaseURL, ObjectBucketURL} {
+		if norm, err := NormalizeSpec(formURL, map[string]any{"locationHint": "us_east-1"}); err != nil || norm["locationHint"] != "us_east-1" {
+			t.Fatalf("NormalizeSpec(%s, valid locationHint) = %+v, %v", formURL, norm, err)
+		}
+		for _, badHint := range []string{"us.east", "a.b", "", strings.Repeat("a", 33), "us/east"} {
+			if _, err := NormalizeSpec(formURL, map[string]any{"locationHint": badHint}); err == nil {
+				t.Errorf("NormalizeSpec(%s) unexpectedly accepted locationHint %q", formURL, badHint)
+			}
+		}
+	}
 
 	// Unexpected null values on optional wire fields must be rejected.
 	nullSpecs := []struct {

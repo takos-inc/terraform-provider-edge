@@ -65,7 +65,7 @@ resource "edge_container" "backend" {
   - `health_check` (Object, Required) `{ path, timeout_seconds (1..30, default 5), startup_timeout_seconds (5..300, default 60) }`.
   - `scaling` (Object, Optional) `{ min_instances (0..10, default 0), max_instances (1..100, default 1) }`.
   - `shutdown_grace_seconds` (Number, Optional) Graceful `SIGTERM` drain window (`5..900`, default `30`).
-  - `ephemeral_instance` (Boolean, Optional) Ephemeral per-session instance mode (default `false`).
+  - `ephemeral_instance` (Boolean, Optional) Enforces per-request fresh process and rootfs isolation; requires `scaling.min_instances = 0` (default `false`).
   - `egress` (String, Required) `"none"`, `"internet"`, or `"allowlist"`.
   - `egress_allowlist` (Set of String, Optional) `1..64` public DNS hostnames or public unicast IPs/CIDRs; required when `egress = "allowlist"` and omitted otherwise.
   - `env` (Map of String, Optional) Up to 128 plain environment variables (each value at most 5120 UTF-8 bytes).

@@ -93,4 +93,64 @@ func TestValidatePartialSpecToleratesUnknownsAndRejectsKnownErrors(t *testing.T)
 	}); err == nil {
 		t.Fatal("ValidatePartialSpec(SQLiteMigration) accepted invalid sha256")
 	}
+
+	// locationHint rejects dots in partial validation while tolerating Unknown.
+	for _, formURL := range []string{SQLiteDatabaseURL, ObjectBucketURL} {
+		if err := ValidatePartialSpec(formURL, map[string]any{"locationHint": Unknown}); err != nil {
+			t.Fatalf("ValidatePartialSpec(%s, Unknown) failed: %v", formURL, err)
+		}
+		if err := ValidatePartialSpec(formURL, map[string]any{"locationHint": "us.east"}); err == nil {
+			t.Fatalf("ValidatePartialSpec(%s) accepted dotted locationHint", formURL)
+		}
+	}
+
+	// Container partial validation enforces ephemeralInstance -> minInstances == 0 when known, and tolerates Unknown.
+	basePartialContainer := map[string]any{
+		"image":       "ghcr.io/example/api@sha256:" + digest,
+		"exposure":    "private",
+		"port":        8080,
+		"cpu":         0.5,
+		"memoryMb":    512,
+		"healthCheck": map[string]any{"path": "/healthz"},
+		"egress":      "none",
+	}
+	if err := ValidatePartialSpec(ContainerURL, map[string]any{
+		"image":             basePartialContainer["image"],
+		"exposure":          basePartialContainer["exposure"],
+		"port":              basePartialContainer["port"],
+		"cpu":               basePartialContainer["cpu"],
+		"memoryMb":          basePartialContainer["memoryMb"],
+		"healthCheck":       basePartialContainer["healthCheck"],
+		"egress":            basePartialContainer["egress"],
+		"ephemeralInstance": true,
+		"scaling":           map[string]any{"minInstances": Unknown, "maxInstances": 4},
+	}); err != nil {
+		t.Fatalf("ValidatePartialSpec(Container) rejected ephemeralInstance with Unknown minInstances: %v", err)
+	}
+	if err := ValidatePartialSpec(ContainerURL, map[string]any{
+		"image":             basePartialContainer["image"],
+		"exposure":          basePartialContainer["exposure"],
+		"port":              basePartialContainer["port"],
+		"cpu":               basePartialContainer["cpu"],
+		"memoryMb":          basePartialContainer["memoryMb"],
+		"healthCheck":       basePartialContainer["healthCheck"],
+		"egress":            basePartialContainer["egress"],
+		"ephemeralInstance": true,
+		"scaling":           Unknown,
+	}); err != nil {
+		t.Fatalf("ValidatePartialSpec(Container) rejected ephemeralInstance with Unknown scaling: %v", err)
+	}
+	if err := ValidatePartialSpec(ContainerURL, map[string]any{
+		"image":             basePartialContainer["image"],
+		"exposure":          basePartialContainer["exposure"],
+		"port":              basePartialContainer["port"],
+		"cpu":               basePartialContainer["cpu"],
+		"memoryMb":          basePartialContainer["memoryMb"],
+		"healthCheck":       basePartialContainer["healthCheck"],
+		"egress":            basePartialContainer["egress"],
+		"ephemeralInstance": true,
+		"scaling":           map[string]any{"minInstances": 1, "maxInstances": 4},
+	}); err == nil {
+		t.Fatal("ValidatePartialSpec(Container) accepted ephemeralInstance with minInstances=1")
+	}
 }

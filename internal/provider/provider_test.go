@@ -245,7 +245,7 @@ func TestAll11FormsWireRoundTripPartialValidationAndReplaceSemantics(t *testing.
 				"startupTimeoutSeconds": 90,
 			},
 			"scaling": map[string]any{
-				"minInstances": 1,
+				"minInstances": 0,
 				"maxInstances": 4,
 			},
 			"shutdownGraceSeconds": 45,

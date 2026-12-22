@@ -21,7 +21,7 @@ const (
 var (
 	uidRE           = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	digestRE        = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	locationHintRE  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
+	locationHintRE  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 	ledgerTableRE   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	reservedClasses = strings.Fields("__proto__ arguments eval await break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield")
 )
@@ -200,7 +200,7 @@ func normalizeLocationHintSpec(spec map[string]any) (map[string]any, error) {
 	}
 	hint, ok := raw.(string)
 	if !ok || !locationHintRE.MatchString(hint) {
-		return nil, errors.New("locationHint must be 1 to 32 ASCII letters, digits, '.', '_', or '-'")
+		return nil, errors.New("locationHint must be 1 to 32 ASCII letters, digits, '_', or '-'")
 	}
 	return map[string]any{"locationHint": hint}, nil
 }

@@ -26,7 +26,7 @@ resource "edge_object_bucket" "uploads" {
 
 - `name` (String) Immutable Resource name.
 - `spec` (Object):
-  - `location_hint` (String, Optional, Forces replacement) Non-binding region hint (`1..32` ASCII letters, digits, `.`, `_`, or `-`).
+  - `location_hint` (String, Optional, Forces replacement) Non-binding region hint (`1..32` ASCII letters, digits, `_`, or `-`).
 
 ### Read-Only
 

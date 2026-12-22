@@ -37,6 +37,10 @@ func TestContainerSpecValidationAndImmutability(t *testing.T) {
 	if norm["diskMb"] != 1024 || norm["shutdownGraceSeconds"] != 30 || norm["ephemeralInstance"] != false {
 		t.Fatalf("unexpected Container defaults: %+v", norm)
 	}
+	scaling, ok := norm["scaling"].(map[string]any)
+	if !ok || scaling["minInstances"] != 0 || scaling["maxInstances"] != 1 {
+		t.Fatalf("unexpected Container scaling default: %+v", norm["scaling"])
+	}
 	if got := norm["egressAllowlist"].([]any); !slices.Equal(got, []any{"1.1.1.1", "8.8.8.0/24", "api.stripe.com"}) {
 		t.Fatalf("egressAllowlist not normalized/sorted: %v", got)
 	}
@@ -50,7 +54,7 @@ func TestContainerSpecValidationAndImmutability(t *testing.T) {
 		"memoryMb":             2048,
 		"diskMb":               4096,
 		"healthCheck":          map[string]any{"path": "/ready", "timeoutSeconds": 10, "startupTimeoutSeconds": 120},
-		"scaling":              map[string]any{"minInstances": 1, "maxInstances": 5},
+		"scaling":              map[string]any{"minInstances": 0, "maxInstances": 5},
 		"shutdownGraceSeconds": 120,
 		"ephemeralInstance":    true,
 		"egress":               "none",
@@ -103,6 +107,7 @@ func TestContainerSpecValidationAndImmutability(t *testing.T) {
 		{"invalid cpu", makeSpec(map[string]any{"cpu": 0.75})},
 		{"memory too low", makeSpec(map[string]any{"memoryMb": 64})},
 		{"min > max scaling", makeSpec(map[string]any{"scaling": map[string]any{"minInstances": 3, "maxInstances": 2}})},
+		{"ephemeralInstance with minInstances > 0", makeSpec(map[string]any{"ephemeralInstance": true, "scaling": map[string]any{"minInstances": 1, "maxInstances": 2}})},
 		{"shutdownGrace too low", makeSpec(map[string]any{"shutdownGraceSeconds": 4})},
 		{"shutdownGrace too high", makeSpec(map[string]any{"shutdownGraceSeconds": 901})},
 		{"allowlist missing", makeSpec(map[string]any{"egress": "allowlist"})},
@@ -113,6 +118,9 @@ func TestContainerSpecValidationAndImmutability(t *testing.T) {
 		{"allowlist CGNAT", makeSpec(map[string]any{"egress": "allowlist", "egressAllowlist": []any{"100.64.0.1"}})},
 		{"allowlist ULA", makeSpec(map[string]any{"egress": "allowlist", "egressAllowlist": []any{"fd00:ec2::254"}})},
 		{"allowlist 0.0.0.0/0", makeSpec(map[string]any{"egress": "allowlist", "egressAllowlist": []any{"0.0.0.0/0"}})},
+		{"allowlist 0.0.0.0/8", makeSpec(map[string]any{"egress": "allowlist", "egressAllowlist": []any{"0.1.2.3"}})},
+		{"allowlist ::/128", makeSpec(map[string]any{"egress": "allowlist", "egressAllowlist": []any{"::"}})},
+		{"allowlist ::ffff:0:0/96", makeSpec(map[string]any{"egress": "allowlist", "egressAllowlist": []any{"::ffff:93.184.216.34"}})},
 		{"allowlist local domain", makeSpec(map[string]any{"egress": "allowlist", "egressAllowlist": []any{"service.internal"}})},
 		{"env collides requiredSecrets", makeSpec(map[string]any{"env": map[string]any{"SECRET": "1"}, "requiredSecrets": []any{"SECRET"}})},
 		{"env collides registryAuthSecret", makeSpec(map[string]any{"env": map[string]any{"REG_AUTH": "1"}, "registryAuthSecret": "REG_AUTH"})},
