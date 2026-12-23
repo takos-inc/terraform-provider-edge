@@ -1,4 +1,4 @@
-// Package edgev2 defines the 11 Takoform Edge Forms 2.0.0 and 6 Meters 2.0.0
+// Package edgev2 defines the 11 Takoform Edge Forms 2.0.0 and 9 Meters 2.0.0
 // for takoform.com/v1 Hosts.
 package edgev2
 
@@ -28,8 +28,11 @@ const (
 	EdgeRequestsMeterURL              = meterBase + "edge-requests" + meterV2
 	ComputeCPUMSMeterURL              = meterBase + "compute-cpu-ms" + meterV2
 	ContainerMilliVCPUSecondsMeterURL = meterBase + "container-milli-vcpu-seconds" + meterV2
+	ContainerMemoryMiBSecondsMeterURL = meterBase + "container-memory-mib-seconds" + meterV2
+	ActorActiveMiBSecondsMeterURL     = meterBase + "actor-active-mib-seconds" + meterV2
 	StorageByteSecondsMeterURL        = meterBase + "storage-byte-seconds" + meterV2
-	StorageOperationsMeterURL         = meterBase + "storage-operations" + meterV2
+	StorageReadsMeterURL              = meterBase + "storage-reads" + meterV2
+	StorageWritesMeterURL             = meterBase + "storage-writes" + meterV2
 	EgressBytesMeterURL               = meterBase + "egress-bytes" + meterV2
 )
 
@@ -51,8 +54,11 @@ var meters = [...]string{
 	EdgeRequestsMeterURL,
 	ComputeCPUMSMeterURL,
 	ContainerMilliVCPUSecondsMeterURL,
+	ContainerMemoryMiBSecondsMeterURL,
+	ActorActiveMiBSecondsMeterURL,
 	StorageByteSecondsMeterURL,
-	StorageOperationsMeterURL,
+	StorageReadsMeterURL,
+	StorageWritesMeterURL,
 	EgressBytesMeterURL,
 }
 
@@ -104,7 +110,7 @@ func TerraformTypeSuffix(url string) (string, bool) {
 	return strings.TrimPrefix(name, "edge_"), true
 }
 
-// MeterURLs returns all 6 Edge Meter 2.0.0 URLs in catalog order.
+// MeterURLs returns all 9 Edge Meter 2.0.0 URLs in catalog order.
 func MeterURLs() []string {
 	return slices.Clone(meters[:])
 }

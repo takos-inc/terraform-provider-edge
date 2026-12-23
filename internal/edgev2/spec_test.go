@@ -6,20 +6,23 @@ import (
 	"testing"
 )
 
-func TestCatalogSurface11FormsAnd6Meters(t *testing.T) {
+func TestCatalogSurface11FormsAnd9Meters(t *testing.T) {
 	t.Parallel()
 	if got := len(URLs()); got != 11 {
 		t.Fatalf("URLs len = %d, want 11", got)
 	}
-	if got := len(MeterURLs()); got != 6 {
-		t.Fatalf("MeterURLs len = %d, want 6", got)
+	if got := len(MeterURLs()); got != 9 {
+		t.Fatalf("MeterURLs len = %d, want 9", got)
 	}
 	wantMeters := []string{
 		"https://edge.forms.takoform.com/meters/edge-requests/2.0.0",
 		"https://edge.forms.takoform.com/meters/compute-cpu-ms/2.0.0",
 		"https://edge.forms.takoform.com/meters/container-milli-vcpu-seconds/2.0.0",
+		"https://edge.forms.takoform.com/meters/container-memory-mib-seconds/2.0.0",
+		"https://edge.forms.takoform.com/meters/actor-active-mib-seconds/2.0.0",
 		"https://edge.forms.takoform.com/meters/storage-byte-seconds/2.0.0",
-		"https://edge.forms.takoform.com/meters/storage-operations/2.0.0",
+		"https://edge.forms.takoform.com/meters/storage-reads/2.0.0",
+		"https://edge.forms.takoform.com/meters/storage-writes/2.0.0",
 		"https://edge.forms.takoform.com/meters/egress-bytes/2.0.0",
 	}
 	if !slices.Equal(MeterURLs(), wantMeters) {
