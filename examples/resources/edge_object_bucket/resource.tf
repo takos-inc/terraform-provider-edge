@@ -1,3 +1,4 @@
 resource "edge_object_bucket" "uploads" {
-  name = "user-uploads"
+  name = "app-uploads"
+  spec = {}
 }

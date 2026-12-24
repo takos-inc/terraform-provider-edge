@@ -1,26 +1,16 @@
-variable "database_url" {
-  type      = string
-  sensitive = true
-  ephemeral = true
-}
-
-resource "edge_container" "api" {
-  name = "api-backend"
+resource "edge_container" "backend" {
+  name = "app-backend"
 
   spec = {
-    image             = "ghcr.io/example/api:1.2.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    http_port         = 8080
-    health_path       = "/healthz"
-    workload_revision = "rev-2026-01"
-    environment = {
-      LOG_LEVEL = "info"
+    image                  = "ghcr.io/example/backend@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+    exposure               = "private"
+    port                   = 8080
+    cpu                    = 0.5
+    memory_mb              = 512
+    shutdown_grace_seconds = 30
+    health_check = {
+      path = "/healthz"
     }
-    required_sensitive_vars = ["DATABASE_URL"]
-    outbound_internet       = false
+    egress = "none"
   }
-
-  private_inputs_wo = {
-    DATABASE_URL = var.database_url
-  }
-  private_inputs_wo_version = "1"
 }

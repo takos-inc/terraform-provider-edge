@@ -11,7 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
-	"github.com/takos-inc/terraform-provider-edge/internal/edgev1"
+	"github.com/takos-inc/terraform-provider-edge/internal/edgev2"
 )
 
 var (
@@ -20,9 +20,8 @@ var (
 	_ planmodifier.String                        = hostnameSemanticPlanModifier{}
 )
 
-// hostnameSemanticStringType preserves the user's authored hostname spelling
-// (case and optional trailing root dot) while comparing via
-// edgev1.CanonicalCustomDomainHostname.
+// hostnameSemanticStringType preserves the user's authored hostname casing while
+// comparing via edgev2.CanonicalCustomDomainHostname.
 type hostnameSemanticStringType struct{ basetypes.StringType }
 
 func (t hostnameSemanticStringType) Equal(other attr.Type) bool {
@@ -77,8 +76,8 @@ func (v hostnameSemanticStringValue) StringSemanticEquals(_ context.Context, oth
 	if v.IsNull() || v.IsUnknown() || otherValue.IsNull() || otherValue.IsUnknown() {
 		return v.IsNull() && otherValue.IsNull() || v.IsUnknown() && otherValue.IsUnknown(), nil
 	}
-	left, leftOK := edgev1.CanonicalCustomDomainHostname(v.ValueString())
-	right, rightOK := edgev1.CanonicalCustomDomainHostname(otherValue.ValueString())
+	left, leftOK := edgev2.CanonicalCustomDomainHostname(v.ValueString())
+	right, rightOK := edgev2.CanonicalCustomDomainHostname(otherValue.ValueString())
 	if !leftOK || !rightOK {
 		return false, nil
 	}
@@ -99,8 +98,8 @@ func (hostnameSemanticPlanModifier) PlanModifyString(_ context.Context, req plan
 	if req.StateValue.IsNull() || req.StateValue.IsUnknown() || req.PlanValue.IsNull() || req.PlanValue.IsUnknown() {
 		return
 	}
-	left, leftOK := edgev1.CanonicalCustomDomainHostname(req.StateValue.ValueString())
-	right, rightOK := edgev1.CanonicalCustomDomainHostname(req.PlanValue.ValueString())
+	left, leftOK := edgev2.CanonicalCustomDomainHostname(req.StateValue.ValueString())
+	right, rightOK := edgev2.CanonicalCustomDomainHostname(req.PlanValue.ValueString())
 	if leftOK && rightOK && left == right {
 		resp.PlanValue = req.StateValue
 	}
